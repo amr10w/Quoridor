@@ -1,0 +1,32 @@
+"""Move representation: immutable tuples, as agreed in the API contract.
+
+    ("M", row, col)            move pawn to (row, col)
+    ("W", row, col, "H"|"V")   place a wall anchored at intersection (row, col)
+
+Wall anchor convention (intersection between 4 squares, top-left of the anchor):
+    "H" at (r, c): blocks the edge between rows r and r+1, over columns c and c+1.
+    "V" at (r, c): blocks the edge between cols c and c+1, over rows r and r+1.
+Valid anchors are 0..7 in both coordinates.
+"""
+from typing import Literal, Tuple, Union
+
+Orientation = Literal["H", "V"]
+PawnMove = Tuple[str, int, int]
+WallMove = Tuple[str, int, int, str]
+Move = Union[PawnMove, WallMove]
+
+
+def move_pawn(row: int, col: int) -> PawnMove:
+    return ("M", row, col)
+
+
+def place_wall(row: int, col: int, orientation: Orientation) -> WallMove:
+    return ("W", row, col, orientation)
+
+
+def is_pawn_move(move: Move) -> bool:
+    return move[0] == "M"
+
+
+def is_wall_move(move: Move) -> bool:
+    return move[0] == "W"

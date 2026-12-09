@@ -1,0 +1,105 @@
+"""GameState: immutable-style game position (the central contract object).
+
+Design notes
+------------
+* `apply(move)` returns a NEW GameState and never mutates the old one. That makes
+  undo/redo (a list of states), the AI search and save/load trivial and safe.
+* GameState only holds data and applies moves (SRP). Path search lives in
+  pathfinding.py; move encoding lives in moves.py.
+* STUB STATUS (issue #1/#2): pawn jumps and diagonal jumps are NOT implemented
+  yet. They are Amr's task (issue "Board model, pawn moves, jumps"). The
+  interface will not change when they are added.
+"""
+from typing import FrozenSet, List, Optional, Tuple
+
+from .constants import GOAL_ROWS, START_POSITIONS, WALLS_PER_PLAYER, WALL_GRID
+from .moves import Move, is_pawn_move, move_pawn, place_wall
+from .pathfinding import Square, bfs_distance, neighbours
+
+
+class IllegalMoveError(ValueError):
+    """Raised when apply() receives a move that breaks the rules."""
+
+
+class GameState:
+    __slots__ = ("pawns", "walls_left", "walls", "turn")
+
+    def __init__(self, pawns: Tuple[Square, Square] = START_POSITIONS,
+                 walls_left: Tuple[int, int] = (WALLS_PER_PLAYER, WALLS_PER_PLAYER),
+                 walls: FrozenSet[Tuple[str, int, int]] = frozenset(),
+                 turn: int = 0):
+        self.pawns = pawns
+        self.walls_left = walls_left
+        self.walls = walls
+        self.turn = turn  # 0 or 1: whose move it is
+
+    # ---- contract -------------------------------------------------------
+    def copy(self) -> "GameState":
+        return GameState(self.pawns, self.walls_left, self.walls, self.turn)
+
+    def legal_moves(self) -> List[Move]:
+        moves = self._pawn_moves()
+        if self.walls_left[self.turn] > 0:
+            for orientation in ("H", "V"):
+                for r in range(WALL_GRID):
+                    for c in range(WALL_GRID):
+                        if self._wall_is_legal(orientation, r, c):
+                            moves.append(place_wall(r, c, orientation))
+        return moves
+
+    def is_legal(self, move: Move) -> bool:
+        if is_pawn_move(move):
+            return move_pawn(move[1], move[2]) in self._pawn_moves()
+        return (self.walls_left[self.turn] > 0
+                and self._wall_is_legal(move[3], move[1], move[2]))
+
+    def apply(self, move: Move) -> "GameState":
+        if self.is_terminal():
+            raise IllegalMoveError("game is already over")
+        if not self.is_legal(move):
+            raise IllegalMoveError(f"illegal move: {move}")
+        pawns, walls_left, walls = list(self.pawns), list(self.walls_left), self.walls
+        if is_pawn_move(move):
+            pawns[self.turn] = (move[1], move[2])
+        else:
+            walls = walls | {(move[3], move[1], move[2])}
+            walls_left[self.turn] -= 1
+        return GameState(tuple(pawns), tuple(walls_left), walls, 1 - self.turn)
+
+    def is_terminal(self) -> bool:
+        return self.winner() is not None
+
+    def winner(self) -> Optional[int]:
+        for player in (0, 1):
+            if self.pawns[player][0] == GOAL_ROWS[player]:
+                return player
+        return None
+
+    # ---- internals ------------------------------------------------------
+    def _pawn_moves(self) -> List[Move]:
+        opponent = self.pawns[1 - self.turn]
+        # TODO(Amr): straight jump + diagonal jump when an opponent is adjacent.
+        return [move_pawn(r, c) for r, c in neighbours(self.walls, self.pawns[self.turn])
+                if (r, c) != opponent]
+
+    def _wall_is_legal(self, orientation: str, r: int, c: int) -> bool:
+        if not (0 <= r < WALL_GRID and 0 <= c < WALL_GRID):
+            return False
+        w = self.walls
+        if (orientation, r, c) in w:
+            return False
+        other = "V" if orientation == "H" else "H"
+        if (other, r, c) in w:                       # crossing
+            return False
+        if orientation == "H" and (("H", r, c - 1) in w or ("H", r, c + 1) in w):
+            return False                             # overlap
+        if orientation == "V" and (("V", r - 1, c) in w or ("V", r + 1, c) in w):
+            return False
+        # Path rule: both players must still reach their goal.
+        trial = w | {(orientation, r, c)}
+        return all(bfs_distance(trial, self.pawns[p], GOAL_ROWS[p]) is not None
+                   for p in (0, 1))
+
+    def __repr__(self) -> str:
+        return (f"GameState(pawns={self.pawns}, walls_left={self.walls_left}, "
+                f"turn={self.turn}, walls={sorted(self.walls)})")
