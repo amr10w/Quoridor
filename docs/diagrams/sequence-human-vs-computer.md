@@ -1,0 +1,42 @@
+# UML sequence diagram: one Human vs Computer turn (Hard AI)
+
+```mermaid
+sequenceDiagram
+autonumber
+actor H as Human
+participant V as BoardView
+participant C as GameController
+participant S as GameState
+participant A as AlphaBetaPlayer (thread)
+participant E as Evaluator
+H->>V: click square or wall slot
+V->>C: on_click(pos)
+C->>S: is_legal(move)
+S-->>C: bool
+alt move is illegal
+  C->>V: show error message
+else move is legal
+  C->>S: apply(move)
+  S-->>C: new GameState
+  C->>V: draw(new state)
+  C->>S: is_terminal()
+  alt game over
+    C->>V: show winner banner
+  else computer to move
+    C->>A: choose_move(state) in background thread
+    activate A
+    loop iterative deepening until 2 s deadline
+      A->>S: legal_moves() then apply(move)
+      A->>E: evaluate(state, player)
+      E->>S: shortest_path_len for both players
+      E-->>A: score
+    end
+    Note over A: keep best move of last completed depth
+    A-->>C: best move
+    deactivate A
+    C->>S: apply(best move)
+    S-->>C: new GameState
+    C->>V: draw(new state)
+  end
+end
+```
