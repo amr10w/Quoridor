@@ -1,5 +1,9 @@
 # UML sequence diagram: one Human vs Computer turn (Hard AI)
 
+> **Note:** these diagrams are a design draft. They can change if the person responsible for a component changes its design. Owners: GUI and controller flow: Omar. Game rules (`GameState`, path rule): Amr. AI algorithms (Easy, Medium, Hard): Hamza. Evaluation function: Ammar. If you change a flow, update the diagram in the same pull request.
+
+Main owner of the AI part of this flow: Hamza (`AlphaBetaPlayer`). Evaluation: Ammar. GUI: Omar.
+
 ```mermaid
 sequenceDiagram
 autonumber
