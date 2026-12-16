@@ -16,6 +16,7 @@ participant C as GameController
 participant S as GameState
 participant A as MinimaxPlayer (thread)
 participant E as Evaluator
+participant P as Pathfinding
 H->>V: click square or wall slot
 V->>C: on_click(pos)
 C->>S: is_legal(move)
@@ -36,7 +37,8 @@ else move is legal
     loop for each legal move down to the fixed depth
       A->>S: legal_moves() then apply(move)
       A->>E: evaluate(leaf state, player)
-      E->>S: shortest_path_len for both players
+      E->>P: shortest_path_len(state, 0/1)
+      P-->>E: path lengths
       E-->>A: score
     end
     Note over A: choose the move with the best minimax value
@@ -45,6 +47,12 @@ else move is legal
     C->>S: apply(best move)
     S-->>C: new GameState
     C->>V: draw(new state)
+    C->>S: is_terminal()
+    alt game over
+      C->>V: show winner banner
+    else game continues
+      C->>V: update turn indicator and walls left
+    end
   end
 end
 ```

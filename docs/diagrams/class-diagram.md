@@ -75,8 +75,9 @@ class Arena {
 Player <|.. RandomPlayer
 Player <|.. GreedyPlayer
 Player <|.. MinimaxPlayer
-MinimaxPlayer <|-- AlphaBetaPlayer
+Player <|.. AlphaBetaPlayer
 MinimaxPlayer --> Evaluator : scores with
+AlphaBetaPlayer --> Evaluator : scores with
 Evaluator ..> Pathfinding : uses
 GreedyPlayer ..> Pathfinding : uses
 GameState ..> Pathfinding : path rule

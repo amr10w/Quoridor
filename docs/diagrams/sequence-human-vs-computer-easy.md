@@ -45,6 +45,12 @@ else move is legal
     C->>S: apply(chosen move)
     S-->>C: new GameState
     C->>V: draw(new state)
+    C->>S: is_terminal()
+    alt game over
+      C->>V: show winner banner
+    else game continues
+      C->>V: update turn indicator and walls left
+    end
   end
 end
 ```

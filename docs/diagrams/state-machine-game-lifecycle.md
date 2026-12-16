@@ -19,3 +19,5 @@ GameOver --> Playing : new game
 GameOver --> MainMenu : back to menu
 GameOver --> [*] : quit
 ```
+
+> **Concurrency note:** If the player triggers `reset`, `undo`, or `back to menu` while `AIThinking` is active, `GameController` should discard the background AI thread's result when it finishes (e.g., by checking a game/turn generation ID).
