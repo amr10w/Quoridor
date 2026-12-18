@@ -35,6 +35,8 @@ class GameState:
         return GameState(self.pawns, self.walls_left, self.walls, self.turn)
 
     def legal_moves(self) -> List[Move]:
+        if self.is_terminal():
+            return []
         moves = self._pawn_moves()
         if self.walls_left[self.turn] > 0:
             for orientation in ("H", "V"):
@@ -45,28 +47,32 @@ class GameState:
         return moves
 
     def is_legal(self, move: Move) -> bool:
+        if self.is_terminal():
+            return False
         if is_pawn_move(move):
             return move_pawn(move[1], move[2]) in self._pawn_moves()
         if is_wall_move(move):
             return self.wall_rejection_reason(move[3], move[1], move[2]) is None
         return False
 
-    def apply(self, move: Move) -> "GameState":
-        if self.is_terminal():
-            raise IllegalMoveError("game is already over")
-        if is_wall_move(move):
-            reason = self.wall_rejection_reason(move[3], move[1], move[2])
-            if reason is not None:
-                raise IllegalMoveError(f"illegal wall {move}: {reason}")
-        elif not self.is_legal(move):
-            raise IllegalMoveError(f"illegal move: {move}")
-        pawns, walls_left, walls = list(self.pawns), list(self.walls_left), self.walls
+    def apply(self, move: Move, *, validate: bool = True) -> "GameState":
+        if validate:
+            if self.is_terminal():
+                raise IllegalMoveError("game is already over")
+            if is_wall_move(move):
+                reason = self.wall_rejection_reason(move[3], move[1], move[2])
+                if reason is not None:
+                    raise IllegalMoveError(f"illegal wall {move}: {reason}")
+            elif not self.is_legal(move):
+                raise IllegalMoveError(f"illegal move: {move}")
+        p0, p1 = self.pawns
         if is_pawn_move(move):
-            pawns[self.turn] = (move[1], move[2])
-        else:
-            walls = walls | {(move[3], move[1], move[2])}
-            walls_left[self.turn] -= 1
-        return GameState(tuple(pawns), tuple(walls_left), walls, 1 - self.turn)
+            new_pawns = ((move[1], move[2]), p1) if self.turn == 0 else (p0, (move[1], move[2]))
+            return GameState(new_pawns, self.walls_left, self.walls, 1 - self.turn)
+        w0, w1 = self.walls_left
+        new_walls = self.walls | {(move[3], move[1], move[2])}
+        new_walls_left = (w0 - 1, w1) if self.turn == 0 else (w0, w1 - 1)
+        return GameState(self.pawns, new_walls_left, new_walls, 1 - self.turn)
 
     def is_terminal(self) -> bool:
         return self.winner() is not None
@@ -134,6 +140,17 @@ class GameState:
         if any(bfs_distance(trial, self.pawns[p], GOAL_ROWS[p]) is None for p in (0, 1)):
             return "wall blocks a player's path"
         return None
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, GameState):
+            return NotImplemented
+        return (self.turn == other.turn
+                and self.pawns == other.pawns
+                and self.walls_left == other.walls_left
+                and self.walls == other.walls)
+
+    def __hash__(self) -> int:
+        return hash((self.pawns, self.walls_left, self.walls, self.turn))
 
     def __repr__(self) -> str:
         return (f"GameState(pawns={self.pawns}, walls_left={self.walls_left}, "
