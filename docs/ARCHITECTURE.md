@@ -31,9 +31,6 @@ Wall anchors are 0..7 on both axes. `"H"` at `(r, c)` blocks the edge between
 rows r and r+1 over columns c and c+1; `"V"` at `(r, c)` blocks the edge between
 columns c and c+1 over rows r and r+1.
 
-**Stub status:** pawn jumps and diagonal jumps are not implemented yet (Amr's
-engine issues). The interface will not change when they are added.
-
 ## Design patterns used
 
 | Pattern | Where | Why |
