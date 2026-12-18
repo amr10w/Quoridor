@@ -10,7 +10,7 @@ Design notes
 from typing import FrozenSet, List, Optional, Tuple
 
 from .constants import BOARD_SIZE, GOAL_ROWS, START_POSITIONS, WALLS_PER_PLAYER, WALL_GRID
-from .moves import Move, is_pawn_move, move_pawn, place_wall
+from .moves import Move, is_pawn_move, is_wall_move, move_pawn, place_wall
 from .pathfinding import Square, bfs_distance, edge_blocked
 
 
@@ -47,13 +47,18 @@ class GameState:
     def is_legal(self, move: Move) -> bool:
         if is_pawn_move(move):
             return move_pawn(move[1], move[2]) in self._pawn_moves()
-        return (self.walls_left[self.turn] > 0
-                and self._wall_is_legal(move[3], move[1], move[2]))
+        if is_wall_move(move):
+            return self.wall_rejection_reason(move[3], move[1], move[2]) is None
+        return False
 
     def apply(self, move: Move) -> "GameState":
         if self.is_terminal():
             raise IllegalMoveError("game is already over")
-        if not self.is_legal(move):
+        if is_wall_move(move):
+            reason = self.wall_rejection_reason(move[3], move[1], move[2])
+            if reason is not None:
+                raise IllegalMoveError(f"illegal wall {move}: {reason}")
+        elif not self.is_legal(move):
             raise IllegalMoveError(f"illegal move: {move}")
         pawns, walls_left, walls = list(self.pawns), list(self.walls_left), self.walls
         if is_pawn_move(move):
@@ -105,22 +110,30 @@ class GameState:
         return moves
 
     def _wall_is_legal(self, orientation: str, r: int, c: int) -> bool:
+        return self.wall_rejection_reason(orientation, r, c) is None
+
+    def wall_rejection_reason(self, orientation: str, r: int, c: int) -> Optional[str]:
+        """Return None if placing this wall is legal, else a short reason string."""
+        if self.walls_left[self.turn] <= 0:
+            return "no walls left"
+        if orientation not in ("H", "V"):
+            return "invalid wall orientation"
         if not (0 <= r < WALL_GRID and 0 <= c < WALL_GRID):
-            return False
+            return "wall out of bounds"
         w = self.walls
         if (orientation, r, c) in w:
-            return False
+            return "wall already placed"
         other = "V" if orientation == "H" else "H"
-        if (other, r, c) in w:                       # crossing
-            return False
+        if (other, r, c) in w:
+            return "wall crosses an existing wall"
         if orientation == "H" and (("H", r, c - 1) in w or ("H", r, c + 1) in w):
-            return False                             # overlap
+            return "wall overlaps an existing wall"
         if orientation == "V" and (("V", r - 1, c) in w or ("V", r + 1, c) in w):
-            return False
-        # Path rule: both players must still reach their goal.
+            return "wall overlaps an existing wall"
         trial = w | {(orientation, r, c)}
-        return all(bfs_distance(trial, self.pawns[p], GOAL_ROWS[p]) is not None
-                   for p in (0, 1))
+        if any(bfs_distance(trial, self.pawns[p], GOAL_ROWS[p]) is None for p in (0, 1)):
+            return "wall blocks a player's path"
+        return None
 
     def __repr__(self) -> str:
         return (f"GameState(pawns={self.pawns}, walls_left={self.walls_left}, "
