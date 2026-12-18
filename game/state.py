@@ -6,15 +6,12 @@ Design notes
   undo/redo (a list of states), the AI search and save/load trivial and safe.
 * GameState only holds data and applies moves (SRP). Path search lives in
   pathfinding.py; move encoding lives in moves.py.
-* STUB STATUS (issue #1/#2): pawn jumps and diagonal jumps are NOT implemented
-  yet. They are Amr's task (issue "Board model, pawn moves, jumps"). The
-  interface will not change when they are added.
 """
 from typing import FrozenSet, List, Optional, Tuple
 
-from .constants import GOAL_ROWS, START_POSITIONS, WALLS_PER_PLAYER, WALL_GRID
+from .constants import BOARD_SIZE, GOAL_ROWS, START_POSITIONS, WALLS_PER_PLAYER, WALL_GRID
 from .moves import Move, is_pawn_move, move_pawn, place_wall
-from .pathfinding import Square, bfs_distance, neighbours
+from .pathfinding import Square, bfs_distance, edge_blocked
 
 
 class IllegalMoveError(ValueError):
@@ -77,10 +74,35 @@ class GameState:
 
     # ---- internals ------------------------------------------------------
     def _pawn_moves(self) -> List[Move]:
-        opponent = self.pawns[1 - self.turn]
-        # TODO(Amr): straight jump + diagonal jump when an opponent is adjacent.
-        return [move_pawn(r, c) for r, c in neighbours(self.walls, self.pawns[self.turn])
-                if (r, c) != opponent]
+        r, c = self.pawns[self.turn]
+        opp = self.pawns[1 - self.turn]
+        moves: List[Move] = []
+
+        for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            nr, nc = r + dr, c + dc
+            if not (0 <= nr < BOARD_SIZE and 0 <= nc < BOARD_SIZE):
+                continue
+            if edge_blocked(self.walls, r, c, dr, dc):
+                continue
+
+            if (nr, nc) != opp:
+                moves.append(move_pawn(nr, nc))
+                continue
+
+            # Opponent is adjacent with no wall between us: try straight jump.
+            jr, jc = nr + dr, nc + dc
+            if (0 <= jr < BOARD_SIZE and 0 <= jc < BOARD_SIZE
+                    and not edge_blocked(self.walls, nr, nc, dr, dc)):
+                moves.append(move_pawn(jr, jc))
+            else:
+                # Straight jump blocked by wall or board edge: try diagonal side-jumps.
+                for pdr, pdc in ((dc, dr), (-dc, -dr)):
+                    sr, sc = nr + pdr, nc + pdc
+                    if (0 <= sr < BOARD_SIZE and 0 <= sc < BOARD_SIZE
+                            and not edge_blocked(self.walls, nr, nc, pdr, pdc)):
+                        moves.append(move_pawn(sr, sc))
+
+        return moves
 
     def _wall_is_legal(self, orientation: str, r: int, c: int) -> bool:
         if not (0 <= r < WALL_GRID and 0 <= c < WALL_GRID):
