@@ -37,6 +37,7 @@ class Theme:
     cell_size: int = 60
     wall_thickness: int = 10
     pawn_radius: int = 20
+    frame_rate: int = 60
     # --- typography (px) ---
     font_body: int = 20
     font_title: int = 32
