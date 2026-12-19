@@ -102,7 +102,9 @@ def test_r_and_right_click_both_toggle_wall_orientation_headlessly(monkeypatch):
     events = [
         pygame.event.Event(pygame.MOUSEMOTION, {"pos": hover}),
         pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_r}),
-        pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 3, "pos": hover}),
+        pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN, {"button": pygame.BUTTON_RIGHT, "pos": hover}
+        ),
         pygame.event.Event(pygame.QUIT),
     ]
     orientations = []
@@ -146,10 +148,13 @@ def test_headless_illegal_wall_click_shows_reason_until_hover_changes(monkeypatc
     next_anchor = anchor_position(3, 5)
     events = [
         pygame.event.Event(pygame.MOUSEMOTION, {"pos": first_wall}),
-        pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": first_wall}),
+        pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN, {"button": pygame.BUTTON_LEFT, "pos": first_wall}
+        ),
         pygame.event.Event(pygame.MOUSEMOTION, {"pos": overlapping_wall}),
         pygame.event.Event(
-            pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": overlapping_wall}
+            pygame.MOUSEBUTTONDOWN,
+            {"button": pygame.BUTTON_LEFT, "pos": overlapping_wall},
         ),
         pygame.event.Event(pygame.MOUSEMOTION, {"pos": next_anchor}),
         pygame.event.Event(pygame.QUIT),

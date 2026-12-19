@@ -93,7 +93,7 @@ def run() -> None:
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_r:
                     orientation = toggle_orientation(orientation)
                     error_message = None
-                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 3:
+                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == pygame.BUTTON_RIGHT:
                     mouse_position = event.pos
                     next_target = classify_click(mouse_position, origin, theme)
                     if next_target != hovered_target:
@@ -101,7 +101,7 @@ def run() -> None:
                     hovered_target = next_target
                     orientation = toggle_orientation(orientation)
                     error_message = None
-                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == pygame.BUTTON_LEFT:
                     mouse_position = event.pos
                     next_target = classify_click(mouse_position, origin, theme)
                     if next_target != hovered_target:
