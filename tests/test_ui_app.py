@@ -1,7 +1,13 @@
 """Tests for mouse-to-engine interaction."""
+import pygame
+
 from game import GameState
-from ui.app import apply_pawn_click
-from ui.board import square_center
+from ui.app import apply_pawn_click, apply_wall_click
+from ui.board import (
+    square_center,
+    status_panel_height,
+    wall_preview_info,
+)
 from ui.theme import DEFAULT_THEME
 
 
@@ -24,3 +30,147 @@ def test_clicking_illegal_square_or_outside_board_preserves_state():
 
     assert apply_pawn_click(state, square_center(0, 0, origin), origin) is state
     assert apply_pawn_click(state, (0, 0), origin) is state
+
+
+def test_legal_wall_click_places_wall_and_changes_turn():
+    state = GameState()
+
+    updated, error = apply_wall_click(state, 3, 3, "H")
+
+    assert error is None
+    assert updated.walls == frozenset({("H", 3, 3)})
+    assert updated.walls_left == (9, 10)
+    assert updated.turn == 1
+    assert state.walls == frozenset()
+
+
+def test_illegal_wall_click_preserves_state_and_returns_engine_reason():
+    state = GameState(walls=frozenset({("H", 3, 3)}))
+
+    updated, error = apply_wall_click(state, 3, 4, "H")
+
+    assert updated is state
+    assert error == "wall overlaps an existing wall"
+
+
+def test_zero_wall_preview_is_hidden_and_click_reports_engine_reason():
+    state = GameState(walls_left=(0, 10))
+    assert wall_preview_info(state, 3, 3, "H") is None
+
+    updated, error = apply_wall_click(state, 3, 3, "H")
+
+    assert updated is state
+    assert error == "no walls left"
+
+
+def test_headless_human_game_can_use_walls_and_finish_with_input_blocked():
+    state, error = apply_wall_click(GameState(), 3, 3, "H")
+    assert error is None
+    state, error = apply_wall_click(state, 5, 5, "V")
+    assert error is None
+
+    player_paths = (
+        [(8, col) for col in (3, 2, 1, 0)] + [(row, 0) for row in range(7, -1, -1)],
+        [(0, col) for col in range(5, 9)] + [(row, 8) for row in range(1, 9)],
+    )
+    origin = (DEFAULT_THEME.space_lg, DEFAULT_THEME.space_lg)
+    for player0_target, player1_target in zip(*player_paths):
+        state = apply_pawn_click(state, square_center(*player0_target, origin), origin)
+        if state.is_terminal():
+            break
+        state = apply_pawn_click(state, square_center(*player1_target, origin), origin)
+
+    assert state.winner() == 0
+    assert apply_pawn_click(state, square_center(0, 1, origin), origin) is state
+    assert apply_wall_click(state, 3, 4, "H") == (state, None)
+
+
+def test_r_and_right_click_both_toggle_wall_orientation_headlessly(monkeypatch):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+
+    from ui import app
+
+    theme = DEFAULT_THEME
+    margin = theme.space_lg
+    origin = (margin, margin + status_panel_height(theme))
+    stride = theme.cell_size + theme.wall_thickness
+    hover = (
+        origin[0] + 3 * stride + theme.cell_size // 2,
+        origin[1] + 3 * stride + theme.cell_size + theme.wall_thickness // 2,
+    )
+    events = [
+        pygame.event.Event(pygame.MOUSEMOTION, {"pos": hover}),
+        pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_r}),
+        pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN, {"button": pygame.BUTTON_RIGHT, "pos": hover}
+        ),
+        pygame.event.Event(pygame.QUIT),
+    ]
+    orientations = []
+    real_draw_board = app.draw_board
+
+    def record_preview(*args, **kwargs):
+        preview = args[4] if len(args) > 4 else kwargs.get("preview")
+        if preview is not None:
+            orientations.append(preview[0][3])
+        return real_draw_board(*args, **kwargs)
+
+    monkeypatch.setattr(pygame.event, "get", lambda: [events.pop(0)])
+    monkeypatch.setattr(app, "draw_board", record_preview)
+
+    app.run()
+
+    assert orientations == ["H", "V", "H", "H"]
+    assert not pygame.get_init()
+
+
+def test_headless_illegal_wall_click_shows_reason_until_hover_changes(monkeypatch):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+
+    from ui import app
+
+    theme = DEFAULT_THEME
+    margin = theme.space_lg
+    origin = (margin, margin + status_panel_height(theme))
+    stride = theme.cell_size + theme.wall_thickness
+    first_anchor = theme.cell_size + theme.wall_thickness // 2
+
+    def anchor_position(row, col):
+        return (
+            origin[0] + first_anchor + col * stride,
+            origin[1] + first_anchor + row * stride,
+        )
+
+    first_wall = anchor_position(3, 3)
+    overlapping_wall = anchor_position(3, 4)
+    next_anchor = anchor_position(3, 5)
+    events = [
+        pygame.event.Event(pygame.MOUSEMOTION, {"pos": first_wall}),
+        pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN, {"button": pygame.BUTTON_LEFT, "pos": first_wall}
+        ),
+        pygame.event.Event(pygame.MOUSEMOTION, {"pos": overlapping_wall}),
+        pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN,
+            {"button": pygame.BUTTON_LEFT, "pos": overlapping_wall},
+        ),
+        pygame.event.Event(pygame.MOUSEMOTION, {"pos": next_anchor}),
+        pygame.event.Event(pygame.QUIT),
+    ]
+    messages = []
+    real_draw_status = app.draw_status
+
+    def record_status(*args, **kwargs):
+        messages.append(args[2] if len(args) > 2 else kwargs.get("error_message"))
+        return real_draw_status(*args, **kwargs)
+
+    monkeypatch.setattr(pygame.event, "get", lambda: [events.pop(0)])
+    monkeypatch.setattr(app, "draw_status", record_status)
+
+    app.run()
+
+    assert "wall overlaps an existing wall" in messages
+    assert messages[-1] is None
+    assert not pygame.get_init()

@@ -21,6 +21,7 @@ class Theme:
     wall: Color = (92, 52, 28)
     wall_preview_ok: Color = (110, 170, 90)
     wall_preview_bad: Color = (200, 70, 60)
+    wall_preview_alpha: int = 128
     pawn_player0: Color = (235, 235, 235)
     pawn_player1: Color = (40, 40, 40)
     highlight_move: Color = (90, 160, 230)
