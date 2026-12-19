@@ -39,6 +39,11 @@ class Theme:
     wall_thickness: int = 10
     pawn_radius: int = 20
     frame_rate: int = 60
+    menu_button_width: int = 360
+    menu_button_height: int = 56
+    menu_button_gap: int = 12
+    action_button_width: int = 120
+    action_button_height: int = 36
     # --- typography (px) ---
     font_body: int = 20
     font_title: int = 32
