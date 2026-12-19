@@ -263,6 +263,19 @@ def draw_status(
         (error_message or "", theme.text_error),
     )
     line_height = font.get_linesize()
+    banner_width = surface.get_width() - origin[0] * 2
+    banner_height = line_height + theme.space_sm
+    pygame.draw.rect(
+        surface,
+        theme.surface,
+        (origin[0], origin[1], banner_width, banner_height),
+    )
+    message_y = origin[1] + 2 * (line_height + theme.space_xs)
+    pygame.draw.rect(
+        surface,
+        theme.surface,
+        (origin[0], message_y, banner_width, banner_height),
+    )
     for index, (text, color) in enumerate(lines):
         rendered = font.render(text, True, color)
         surface.blit(
