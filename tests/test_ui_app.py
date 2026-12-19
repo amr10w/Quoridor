@@ -1,69 +1,113 @@
-"""Tests for mouse-to-engine interaction."""
+"""Tests for Human vs. Human match controls and app interactions."""
 import pygame
 
 from game import GameState
-from ui.app import apply_pawn_click, apply_wall_click
-from ui.board import (
-    square_center,
-    status_panel_height,
-    wall_preview_info,
+from ui.app import (
+    Match,
+    apply_match_move,
+    apply_pawn_click,
+    apply_wall_click,
+    move_notation,
+    resign_match,
+    undo_match_move,
 )
+from ui.board import board_pixel_size, square_center, wall_preview_info
+from ui.menu import build_menu_layout, game_sidebar_layout, game_window_size
 from ui.theme import DEFAULT_THEME
 
 
-def test_clicking_legal_square_applies_engine_move_and_changes_turn():
+def center(rect):
+    x, y, width, height = rect
+    return x + width // 2, y + height // 2
+
+
+def click(position):
+    return pygame.event.Event(
+        pygame.MOUSEBUTTONDOWN,
+        {"button": pygame.BUTTON_LEFT, "pos": position},
+    )
+
+
+def menu_click(key):
+    layout = build_menu_layout(game_window_size())
+    button = next(button for button in layout.buttons if button.key == key)
+    return click(center(button.rect))
+
+
+def test_pawn_click_still_applies_only_engine_legal_moves():
     state = GameState()
     origin = (DEFAULT_THEME.space_lg, DEFAULT_THEME.space_lg)
-    position = square_center(7, 4, origin)
-
-    updated = apply_pawn_click(state, position, origin)
+    updated = apply_pawn_click(state, square_center(7, 4, origin), origin)
 
     assert updated.pawns[0] == (7, 4)
     assert updated.turn == 1
     assert state.pawns[0] == (8, 4)
-    assert state.turn == 0
-
-
-def test_clicking_illegal_square_or_outside_board_preserves_state():
-    state = GameState()
-    origin = (DEFAULT_THEME.space_lg, DEFAULT_THEME.space_lg)
-
     assert apply_pawn_click(state, square_center(0, 0, origin), origin) is state
     assert apply_pawn_click(state, (0, 0), origin) is state
 
 
-def test_legal_wall_click_places_wall_and_changes_turn():
+def test_wall_click_uses_engine_legality_and_rejection_reason():
     state = GameState()
-
     updated, error = apply_wall_click(state, 3, 3, "H")
-
     assert error is None
     assert updated.walls == frozenset({("H", 3, 3)})
     assert updated.walls_left == (9, 10)
     assert updated.turn == 1
     assert state.walls == frozenset()
 
-
-def test_illegal_wall_click_preserves_state_and_returns_engine_reason():
-    state = GameState(walls=frozenset({("H", 3, 3)}))
-
-    updated, error = apply_wall_click(state, 3, 4, "H")
-
-    assert updated is state
+    blocked, error = apply_wall_click(updated, 3, 4, "H")
+    assert blocked is updated
     assert error == "wall overlaps an existing wall"
 
-
-def test_zero_wall_preview_is_hidden_and_click_reports_engine_reason():
-    state = GameState(walls_left=(0, 10))
-    assert wall_preview_info(state, 3, 3, "H") is None
-
-    updated, error = apply_wall_click(state, 3, 3, "H")
-
-    assert updated is state
-    assert error == "no walls left"
+    no_walls = GameState(walls_left=(0, 10))
+    assert wall_preview_info(no_walls, 3, 3, "H") is None
+    assert apply_wall_click(no_walls, 3, 3, "H") == (no_walls, "no walls left")
 
 
-def test_headless_human_game_can_use_walls_and_finish_with_input_blocked():
+def test_move_notation_uses_algebraic_coordinates_and_wall_orientation():
+    assert move_notation(0, ("M", 7, 4)) == "P1: moved to e2"
+    assert move_notation(1, ("W", 1, 3, "H")) == "P2: placed wall d8h"
+    assert move_notation(0, ("W", 4, 5, "V")) == "P1: placed wall f5v"
+
+
+def test_undo_restores_state_history_and_last_wall():
+    match = Match()
+    initial = match.state.copy()
+    assert apply_match_move(match, ("M", 7, 4)) == (True, None)
+    after_pawn = match.state.copy()
+    assert apply_match_move(match, ("W", 3, 3, "H")) == (True, None)
+    assert match.last_wall == ("H", 3, 3)
+    assert match.wall_owners == {("H", 3, 3): 1}
+    assert match.move_history == ["P1: moved to e2", "P2: placed wall d6h"]
+
+    assert undo_match_move(match)
+    assert match.state == after_pawn
+    assert match.last_wall is None
+    assert match.wall_owners == {}
+    assert match.move_history == ["P1: moved to e2"]
+    assert undo_match_move(match)
+    assert match.state == initial
+    assert match.move_history == []
+    assert not undo_match_move(match)
+
+
+def test_undo_can_reopen_a_natural_win_and_resign_blocks_further_play():
+    near_goal = Match(state=GameState(pawns=((1, 4), (4, 8))))
+    assert apply_match_move(near_goal, ("M", 0, 4)) == (True, None)
+    assert near_goal.is_over and near_goal.winner == 0
+    assert undo_match_move(near_goal)
+    assert not near_goal.is_over
+    assert near_goal.state.pawns[0] == (1, 4)
+
+    resigned = Match()
+    assert resign_match(resigned)
+    assert resigned.is_over and resigned.resigned_by == 0 and resigned.winner == 1
+    assert not resign_match(resigned)
+    assert apply_match_move(resigned, ("M", 7, 4)) == (False, None)
+    assert not undo_match_move(resigned)
+
+
+def test_headless_human_game_can_place_walls_and_reach_a_goal():
     state, error = apply_wall_click(GameState(), 3, 3, "H")
     assert error is None
     state, error = apply_wall_click(state, 5, 5, "V")
@@ -85,92 +129,116 @@ def test_headless_human_game_can_use_walls_and_finish_with_input_blocked():
     assert apply_wall_click(state, 3, 4, "H") == (state, None)
 
 
-def test_r_and_right_click_both_toggle_wall_orientation_headlessly(monkeypatch):
+def test_headless_app_routes_board_and_sidebar_actions(monkeypatch):
     monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
     monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
-
     from ui import app
 
     theme = DEFAULT_THEME
-    margin = theme.space_lg
-    origin = (margin, margin + status_panel_height(theme))
-    stride = theme.cell_size + theme.wall_thickness
-    hover = (
-        origin[0] + 3 * stride + theme.cell_size // 2,
-        origin[1] + 3 * stride + theme.cell_size + theme.wall_thickness // 2,
+    width, height = game_window_size(theme)
+    origin = (
+        theme.layout_margin + theme.board_frame_padding,
+        (height - board_pixel_size(theme)) // 2,
     )
-    events = [
-        pygame.event.Event(pygame.MOUSEMOTION, {"pos": hover}),
-        pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_r}),
-        pygame.event.Event(
-            pygame.MOUSEBUTTONDOWN, {"button": pygame.BUTTON_RIGHT, "pos": hover}
-        ),
-        pygame.event.Event(pygame.QUIT),
-    ]
-    orientations = []
-    real_draw_board = app.draw_board
-
-    def record_preview(*args, **kwargs):
-        preview = args[4] if len(args) > 4 else kwargs.get("preview")
-        if preview is not None:
-            orientations.append(preview[0][3])
-        return real_draw_board(*args, **kwargs)
-
-    monkeypatch.setattr(pygame.event, "get", lambda: [events.pop(0)])
-    monkeypatch.setattr(app, "draw_board", record_preview)
-
-    app.run()
-
-    assert orientations == ["H", "V", "H", "H"]
-    assert not pygame.get_init()
-
-
-def test_headless_illegal_wall_click_shows_reason_until_hover_changes(monkeypatch):
-    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
-    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
-
-    from ui import app
-
-    theme = DEFAULT_THEME
-    margin = theme.space_lg
-    origin = (margin, margin + status_panel_height(theme))
     stride = theme.cell_size + theme.wall_thickness
     first_anchor = theme.cell_size + theme.wall_thickness // 2
+    groove = (
+        origin[0] + 3 * stride + first_anchor,
+        origin[1] + 3 * stride + first_anchor,
+    )
+    next_groove = (
+        origin[0] + 5 * stride + first_anchor,
+        origin[1] + 3 * stride + first_anchor,
+    )
+    initial_sidebar = game_sidebar_layout((width, height), undo_enabled=True)
+    buttons = {button.key: button for button in initial_sidebar.buttons}
+    terminal_sidebar = game_sidebar_layout(
+        (width, height), undo_enabled=False, match_over=True
+    )
+    terminal_buttons = {button.key: button for button in terminal_sidebar.buttons}
 
-    def anchor_position(row, col):
-        return (
-            origin[0] + first_anchor + col * stride,
-            origin[1] + first_anchor + row * stride,
-        )
-
-    first_wall = anchor_position(3, 3)
-    overlapping_wall = anchor_position(3, 4)
-    next_anchor = anchor_position(3, 5)
     events = [
-        pygame.event.Event(pygame.MOUSEMOTION, {"pos": first_wall}),
-        pygame.event.Event(
-            pygame.MOUSEBUTTONDOWN, {"button": pygame.BUTTON_LEFT, "pos": first_wall}
-        ),
-        pygame.event.Event(pygame.MOUSEMOTION, {"pos": overlapping_wall}),
+        menu_click("hvh"),
+        click(square_center(7, 4, origin)),
+        pygame.event.Event(pygame.MOUSEMOTION, {"pos": groove}),
+        pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_r}),
         pygame.event.Event(
             pygame.MOUSEBUTTONDOWN,
-            {"button": pygame.BUTTON_LEFT, "pos": overlapping_wall},
+            {"button": pygame.BUTTON_RIGHT, "pos": groove},
         ),
-        pygame.event.Event(pygame.MOUSEMOTION, {"pos": next_anchor}),
+        pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_r}),
+        click(groove),
+        click(groove),
+        pygame.event.Event(pygame.MOUSEMOTION, {"pos": next_groove}),
+        click(center(buttons["undo"].rect)),
+        pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_r}),
+        click(center(buttons["resign"].rect)),
+        click(square_center(1, 4, origin)),
+        click(center(terminal_buttons["undo"].rect)),
+        click(center(terminal_buttons["restart"].rect)),
+        click(center(terminal_buttons["leave"].rect)),
+        menu_click("hvh"),
+        pygame.event.Event(pygame.MOUSEMOTION, {"pos": groove}),
         pygame.event.Event(pygame.QUIT),
     ]
-    messages = []
-    real_draw_status = app.draw_status
+    board_frames = []
+    sidebar_frames = []
+    real_draw_board = app.draw_board
+    real_draw_sidebar = app.draw_sidebar
 
-    def record_status(*args, **kwargs):
-        messages.append(args[2] if len(args) > 2 else kwargs.get("error_message"))
-        return real_draw_status(*args, **kwargs)
+    def record_board(*args, **kwargs):
+        state = args[1]
+        preview = args[4]
+        last_wall = args[5]
+        wall_owners = kwargs.get("wall_owners", {})
+        board_frames.append(
+            (
+                state.pawns,
+                state.walls,
+                None if preview is None else preview[0][3],
+                last_wall,
+                dict(wall_owners),
+            )
+        )
+        return real_draw_board(*args, **kwargs)
+
+    def record_sidebar(*args, **kwargs):
+        sidebar_frames.append((args[2].pawns, args[3], args[4], args[5]))
+        return real_draw_sidebar(*args, **kwargs)
 
     monkeypatch.setattr(pygame.event, "get", lambda: [events.pop(0)])
-    monkeypatch.setattr(app, "draw_status", record_status)
+    monkeypatch.setattr(app, "draw_board", record_board)
+    monkeypatch.setattr(app, "draw_sidebar", record_sidebar)
 
     app.run()
 
-    assert "wall overlaps an existing wall" in messages
-    assert messages[-1] is None
+    assert [frame[2] for frame in board_frames[:6] if frame[2] is not None] == [
+        "H",
+        "V",
+        "H",
+        "V",
+    ]
+    assert any(frame[1] == frozenset({("V", 3, 3)}) for frame in board_frames)
+    assert any(frame[3] == ("V", 3, 3) for frame in board_frames)
+    assert any(frame[4] == {("V", 3, 3): 1} for frame in board_frames)
+    assert any(
+        frame[1] == frozenset()
+        and frame[0][0] == (7, 4)
+        and frame[4] == {}
+        for frame in board_frames
+    )
+    history_after_wall = ("P1: moved to e2", "P2: placed wall d6v")
+    error_index = next(
+        index
+        for index, (_, history, error, _) in enumerate(sidebar_frames)
+        if history == history_after_wall and error == "wall crosses an existing wall"
+    )
+    assert sidebar_frames[error_index + 1][1:3] == (history_after_wall, None)
+    resigned_frames = [frame for frame in sidebar_frames if frame[3] == 1]
+    assert len(resigned_frames) == 3
+    assert all(frame[0] == ((7, 4), (0, 4)) for frame in resigned_frames)
+    assert sidebar_frames[-1] == (((8, 4), (0, 4)), (), None, None)
+    assert board_frames[-1][1] == frozenset()
+    assert board_frames[-1][4] == {}
+    assert board_frames[-1][2] == "H"
     assert not pygame.get_init()

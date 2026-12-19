@@ -1,13 +1,13 @@
 """Board geometry and rendering for the Quoridor Pygame interface."""
 from math import floor
-from typing import Literal, Optional, Set, Tuple
+from typing import Literal, Mapping, Optional, Set, Tuple
 
 import pygame
 
 from game import BOARD_SIZE, GameState
 from game.constants import WALL_GRID
 from game.moves import Orientation, WallMove
-from .theme import DEFAULT_THEME, Theme
+from .theme import DEFAULT_THEME, Color, Theme
 
 Pixel = Tuple[float, float]
 Origin = Tuple[int, int]
@@ -163,16 +163,29 @@ def draw_squares(
     stride = theme.cell_size + theme.wall_thickness
     for row in range(BOARD_SIZE):
         for col in range(BOARD_SIZE):
-            color = theme.board_square if (row + col) % 2 == 0 else theme.board_square_alt
+            color = theme.board_square
+            if row == 0:
+                color = theme.goal_row_p2
+            elif row == BOARD_SIZE - 1:
+                color = theme.goal_row_p1
+            rect = (
+                origin[0] + col * stride,
+                origin[1] + row * stride,
+                theme.cell_size,
+                theme.cell_size,
+            )
             pygame.draw.rect(
                 surface,
                 color,
-                (
-                    origin[0] + col * stride,
-                    origin[1] + row * stride,
-                    theme.cell_size,
-                    theme.cell_size,
-                ),
+                rect,
+                border_radius=theme.board_tile_radius,
+            )
+            pygame.draw.rect(
+                surface,
+                theme.board_square_border,
+                rect,
+                width=theme.outline_width,
+                border_radius=theme.board_tile_radius,
             )
 
 
@@ -181,19 +194,114 @@ def draw_highlights(
     destinations: Set[Square],
     origin: Origin = (0, 0),
     theme: Theme = DEFAULT_THEME,
+    active_player: int = 0,
 ) -> None:
+    color = (
+        theme.highlight_move_p1
+        if active_player == 0
+        else theme.highlight_move_p2
+    )
     stride = theme.cell_size + theme.wall_thickness
     for row, col in destinations:
+        rect = (
+            origin[0] + col * stride,
+            origin[1] + row * stride,
+            theme.cell_size,
+            theme.cell_size,
+        )
         pygame.draw.rect(
             surface,
-            theme.highlight_move,
-            (
-                origin[0] + col * stride,
-                origin[1] + row * stride,
-                theme.cell_size,
-                theme.cell_size,
-            ),
+            color,
+            rect,
+            width=theme.move_border_width,
+            border_radius=theme.board_tile_radius,
         )
+        _draw_smooth_circle(
+            surface,
+            color,
+            (rect[0] + theme.cell_size // 2, rect[1] + theme.cell_size // 2),
+            theme.move_dot_radius,
+            theme.pawn_supersample_scale,
+        )
+
+
+def _draw_smooth_circle(
+    surface: pygame.Surface,
+    color: Color,
+    center: Origin,
+    radius: int,
+    scale: int,
+) -> None:
+    diameter = radius * 2
+    circle = pygame.Surface((diameter * scale, diameter * scale), pygame.SRCALPHA)
+    pygame.draw.circle(
+        circle,
+        color,
+        (radius * scale, radius * scale),
+        radius * scale,
+    )
+    image = pygame.transform.smoothscale(circle, (diameter, diameter))
+    surface.blit(image, (center[0] - radius, center[1] - radius))
+
+
+def draw_board_frame(
+    surface: pygame.Surface,
+    origin: Origin,
+    theme: Theme,
+) -> None:
+    board_size = board_pixel_size(theme)
+    padding = theme.board_frame_padding
+    frame = (
+        origin[0] - padding,
+        origin[1] - padding,
+        board_size + padding * 2,
+        board_size + padding * 2,
+    )
+    pygame.draw.rect(
+        surface,
+        theme.board_frame,
+        frame,
+        width=theme.board_frame_width,
+        border_radius=theme.panel_corner_radius,
+    )
+
+
+def draw_direction_labels(
+    surface: pygame.Surface,
+    origin: Origin,
+    theme: Theme,
+) -> None:
+    font = pygame.font.Font(None, theme.font_body)
+    board_size = board_pixel_size(theme)
+    padding = theme.board_frame_padding
+    gap = theme.direction_label_gap
+    top = font.render("PLAYER 2", True, theme.pawn_player1)
+    bottom = font.render("PLAYER 1", True, theme.pawn_player0)
+    center_x = origin[0] + board_size // 2
+    top_y = origin[1] - padding - gap - top.get_height()
+    bottom_y = origin[1] + board_size + padding + gap
+    marker = theme.direction_marker_size
+    label_gap = theme.space_sm
+    for label, y, color, points in (
+        (
+            top,
+            top_y,
+            theme.pawn_player1,
+            ((0, marker), (marker, marker), (marker // 2, 0)),
+        ),
+        (
+            bottom,
+            bottom_y,
+            theme.pawn_player0,
+            ((0, 0), (marker, 0), (marker // 2, marker)),
+        ),
+    ):
+        total_width = marker + label_gap + label.get_width()
+        left = center_x - total_width // 2
+        marker_y = y + (label.get_height() - marker) // 2
+        polygon = tuple((left + px, marker_y + py) for px, py in points)
+        pygame.draw.polygon(surface, color, polygon)
+        surface.blit(label, (left + marker + label_gap, y))
 
 
 def draw_walls(
@@ -201,10 +309,34 @@ def draw_walls(
     state: GameState,
     origin: Origin = (0, 0),
     theme: Theme = DEFAULT_THEME,
+    last_wall: Optional[Tuple[str, int, int]] = None,
+    wall_owners: Optional[Mapping[Tuple[str, int, int], int]] = None,
 ) -> None:
     for orientation, row, col in state.walls:
+        wall_id = (orientation, row, col)
+        owner = wall_owners.get(wall_id) if wall_owners is not None else None
+        color = (
+            theme.wall_player0
+            if owner == 0
+            else theme.wall_player1
+            if owner == 1
+            else theme.wall
+        )
         rect = wall_pixel_rect(row, col, orientation, origin, theme)
-        pygame.draw.rect(surface, theme.wall, rect)
+        pygame.draw.rect(
+            surface,
+            color,
+            rect,
+            border_radius=theme.wall_corner_radius,
+        )
+        if last_wall == (orientation, row, col):
+            pygame.draw.rect(
+                surface,
+                theme.wall_last_outline,
+                rect,
+                width=theme.wall_last_outline_width,
+                border_radius=theme.wall_corner_radius,
+            )
 
 
 def draw_wall_preview(
@@ -219,7 +351,12 @@ def draw_wall_preview(
     rect = wall_pixel_rect(move[1], move[2], move[3], origin, theme)
     color = theme.wall_preview_ok if legal else theme.wall_preview_bad
     overlay = pygame.Surface((rect[2], rect[3]), pygame.SRCALPHA)
-    overlay.fill((*color, theme.wall_preview_alpha))
+    pygame.draw.rect(
+        overlay,
+        (*color, theme.wall_preview_alpha),
+        overlay.get_rect(),
+        border_radius=theme.wall_corner_radius,
+    )
     surface.blit(overlay, rect[:2])
 
 
@@ -228,46 +365,71 @@ def draw_pawns(
     state: GameState,
     origin: Origin = (0, 0),
     theme: Theme = DEFAULT_THEME,
+    active_player: Optional[int] = 0,
 ) -> None:
     for player, (row, col) in enumerate(state.pawns):
         center = square_center(row, col, origin, theme)
         color = theme.pawn_player0 if player == 0 else theme.pawn_player1
-        pygame.draw.circle(surface, color, center, theme.pawn_radius)
-
-
-def status_panel_height(theme: Theme = DEFAULT_THEME) -> int:
-    return theme.font_hud * 3 + theme.space_md * 2
-
-
-def draw_status(
-    surface: pygame.Surface,
-    state: GameState,
-    error_message: Optional[str],
-    origin: Origin,
-    theme: Theme = DEFAULT_THEME,
-) -> None:
-    font = pygame.font.Font(None, theme.font_hud)
-    winner = state.winner()
-    turn_text = (
-        f"Player {winner + 1} wins"
-        if winner is not None
-        else f"Player {state.turn + 1}'s turn"
-    )
-    lines = (
-        (turn_text, theme.text_success if winner is not None else theme.text_primary),
-        (
-            f"Player 1 walls: {state.walls_left[0]}  |  "
-            f"Player 2 walls: {state.walls_left[1]}",
-            theme.text_muted,
-        ),
-        (error_message or "", theme.text_error),
-    )
-    line_height = font.get_linesize()
-    for index, (text, color) in enumerate(lines):
-        rendered = font.render(text, True, color)
+        scale = theme.pawn_supersample_scale
+        padding = theme.pawn_render_padding
+        diameter = theme.pawn_radius * 2
+        render_size = (diameter + padding * 2) * scale
+        pawn_surface = pygame.Surface((render_size, render_size), pygame.SRCALPHA)
+        scaled_center = ((padding + theme.pawn_radius) * scale,) * 2
+        scaled_radius = theme.pawn_radius * scale
+        shadow_color = (*theme.pawn_shadow, theme.pawn_shadow_alpha)
+        pygame.draw.circle(
+            pawn_surface,
+            shadow_color,
+            (scaled_center[0], scaled_center[1] + (theme.pawn_shadow_offset + 1) * scale),
+            scaled_radius + scale,
+        )
+        pygame.draw.circle(
+            pawn_surface,
+            shadow_color,
+            (scaled_center[0], scaled_center[1] + theme.pawn_shadow_offset * scale),
+            scaled_radius,
+        )
+        pygame.draw.circle(pawn_surface, color, scaled_center, scaled_radius)
+        gloss_center = (
+            scaled_center[0] - scaled_radius // 3,
+            scaled_center[1] - scaled_radius // 3,
+        )
+        gloss_layer = pygame.Surface((render_size, render_size), pygame.SRCALPHA)
+        pygame.draw.circle(
+            gloss_layer,
+            (*theme.pawn_gloss, theme.pawn_gloss_alpha),
+            gloss_center,
+            theme.pawn_gloss_radius * scale,
+        )
+        pygame.draw.circle(
+            gloss_layer,
+            (*theme.pawn_gloss, theme.pawn_gloss_core_alpha),
+            (
+                gloss_center[0] - theme.pawn_gloss_radius * scale // 3,
+                gloss_center[1] - theme.pawn_gloss_radius * scale // 3,
+            ),
+            theme.pawn_gloss_core_radius * scale,
+        )
+        pawn_surface.blit(gloss_layer, (0, 0))
+        if player == active_player:
+            rim = theme.pawn_active_rim_p0 if player == 0 else theme.pawn_active_rim_p1
+            pygame.draw.circle(
+                pawn_surface,
+                rim,
+                scaled_center,
+                scaled_radius,
+                width=theme.pawn_active_rim_width * scale,
+            )
+        pawn_image = pygame.transform.smoothscale(
+            pawn_surface, (diameter + padding * 2, diameter + padding * 2)
+        )
         surface.blit(
-            rendered,
-            (origin[0], origin[1] + index * (line_height + theme.space_xs)),
+            pawn_image,
+            (
+                center[0] - theme.pawn_radius - padding,
+                center[1] - theme.pawn_radius - padding,
+            ),
         )
 
 
@@ -277,9 +439,21 @@ def draw_board(
     origin: Origin = (0, 0),
     theme: Theme = DEFAULT_THEME,
     preview: Optional[WallPreview] = None,
+    last_wall: Optional[Tuple[str, int, int]] = None,
+    active_player: Optional[int] = 0,
+    wall_owners: Optional[Mapping[Tuple[str, int, int], int]] = None,
 ) -> None:
+    draw_board_frame(surface, origin, theme)
+    draw_direction_labels(surface, origin, theme)
     draw_squares(surface, origin, theme)
-    draw_highlights(surface, pawn_destinations(state), origin, theme)
-    draw_walls(surface, state, origin, theme)
+    if active_player is not None:
+        draw_highlights(
+            surface,
+            pawn_destinations(state),
+            origin,
+            theme,
+            active_player,
+        )
+    draw_walls(surface, state, origin, theme, last_wall, wall_owners)
     draw_wall_preview(surface, preview, origin, theme)
-    draw_pawns(surface, state, origin, theme)
+    draw_pawns(surface, state, origin, theme, active_player)

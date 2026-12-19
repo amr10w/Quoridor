@@ -1,27 +1,63 @@
-"""Pygame application entry point.
-
-Wall orientation resets to horizontal after a successful placement. Illegal-wall
-feedback clears when the hover target changes, the orientation changes, or an
-action succeeds.
-"""
-from typing import Optional, Tuple
+"""Pygame application entry point for Human vs. Human Quoridor."""
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Tuple
 
 import pygame
 
-from game import GameState
-from game.moves import Orientation
+from game import BOARD_SIZE, GameState
+from game.moves import Move, Orientation, is_wall_move
 from .board import (
     ClickTarget,
     board_pixel_size,
     classify_click,
     draw_board,
-    draw_status,
     pixel_to_square,
-    status_panel_height,
     toggle_orientation,
     wall_preview_info,
 )
+from .menu import (
+    build_menu_layout,
+    button_at,
+    draw_menu,
+    draw_sidebar,
+    game_sidebar_layout,
+    game_window_size,
+)
 from .theme import DEFAULT_THEME, Theme
+
+WallId = Tuple[Orientation, int, int]
+MatchSnapshot = Tuple[GameState, Optional[WallId], Tuple[Tuple[WallId, int], ...]]
+
+
+@dataclass
+class Match:
+    state: GameState = field(default_factory=GameState)
+    undo_stack: List[MatchSnapshot] = field(default_factory=list)
+    move_history: List[str] = field(default_factory=list)
+    last_wall: Optional[WallId] = None
+    wall_owners: Dict[WallId, int] = field(default_factory=dict)
+    resigned_by: Optional[int] = None
+
+    @property
+    def is_over(self) -> bool:
+        return self.resigned_by is not None or self.state.is_terminal()
+
+    @property
+    def winner(self) -> Optional[int]:
+        if self.resigned_by is not None:
+            return 1 - self.resigned_by
+        return self.state.winner()
+
+
+def _square_notation(row: int, col: int) -> str:
+    return f"{chr(ord('a') + col)}{BOARD_SIZE - row}"
+
+
+def move_notation(player: int, move: Move) -> str:
+    if is_wall_move(move):
+        orientation = move[3].lower()
+        return f"P{player + 1}: placed wall {_square_notation(move[1], move[2])}{orientation}"
+    return f"P{player + 1}: moved to {_square_notation(move[1], move[2])}"
 
 
 def apply_wall_click(
@@ -58,51 +94,164 @@ def apply_pawn_click(
     return state
 
 
+def apply_match_move(match: Match, move: Move) -> Tuple[bool, Optional[str]]:
+    if match.is_over:
+        return False, None
+
+    player = match.state.turn
+    if is_wall_move(move):
+        next_state, error = apply_wall_click(
+            match.state,
+            move[1],
+            move[2],
+            move[3],
+        )
+        if next_state is match.state:
+            return False, error
+    else:
+        if not match.state.is_legal(move):
+            return False, "That pawn move is not legal."
+        next_state = match.state.apply(move)
+
+    match.undo_stack.append(
+        (match.state.copy(), match.last_wall, tuple(match.wall_owners.items()))
+    )
+    match.move_history.append(move_notation(player, move))
+    match.state = next_state
+    if is_wall_move(move):
+        match.last_wall = (move[3], move[1], move[2])
+        match.wall_owners[match.last_wall] = player
+    return True, None
+
+
+def undo_match_move(match: Match) -> bool:
+    if match.resigned_by is not None or not match.undo_stack:
+        return False
+    match.state, match.last_wall, owners = match.undo_stack.pop()
+    match.wall_owners = dict(owners)
+    match.move_history.pop()
+    return True
+
+
+def resign_match(match: Match) -> bool:
+    if match.is_over:
+        return False
+    match.resigned_by = match.state.turn
+    return True
+
+
+def _board_origin(screen_size: Tuple[int, int], theme: Theme) -> Tuple[int, int]:
+    return (
+        theme.layout_margin + theme.board_frame_padding,
+        (screen_size[1] - board_pixel_size(theme)) // 2,
+    )
+
+
 def run() -> None:
     theme = DEFAULT_THEME
     try:
         pygame.init()
-        margin = theme.space_lg
-        board_size = board_pixel_size(theme)
-        hud_height = status_panel_height(theme)
-        origin = (margin, margin + hud_height)
-        screen = pygame.display.set_mode(
-            (board_size + margin * 2, board_size + margin * 2 + hud_height)
-        )
-        pygame.display.set_caption("Quoridor")
+        screen = pygame.display.set_mode(game_window_size(theme))
+        pygame.display.set_caption("Quoridor — Human vs Human")
         clock = pygame.time.Clock()
-        state = GameState()
+        match = Match()
         orientation: Orientation = "H"
-        mouse_position = pygame.mouse.get_pos()
-        hovered_target: Optional[ClickTarget] = classify_click(mouse_position, origin, theme)
+        screen_page = "menu"
         error_message: Optional[str] = None
+        mouse_position = pygame.mouse.get_pos()
+        menu_hover_key: Optional[str] = None
+        hovered_target: Optional[ClickTarget] = None
         running = True
 
         while running:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     running = False
-                elif state.is_terminal():
+                elif screen_page == "menu":
+                    layout = build_menu_layout(screen.get_size(), theme=theme)
+                    if event.type == pygame.MOUSEMOTION:
+                        mouse_position = event.pos
+                        menu_hover_key = button_at(mouse_position, layout.buttons)
+                    elif (
+                        event.type == pygame.MOUSEBUTTONDOWN
+                        and event.button == pygame.BUTTON_LEFT
+                    ):
+                        action = button_at(event.pos, layout.buttons)
+                        if action == "hvh":
+                            match = Match()
+                            orientation = "H"
+                            error_message = None
+                            hovered_target = None
+                            menu_hover_key = None
+                            screen_page = "game"
+                        elif action == "quit":
+                            running = False
                     continue
                 elif event.type == pygame.MOUSEMOTION:
                     mouse_position = event.pos
-                    next_target = classify_click(mouse_position, origin, theme)
+                    next_target = classify_click(
+                        mouse_position,
+                        _board_origin(screen.get_size(), theme),
+                        theme,
+                    )
                     if next_target != hovered_target:
                         error_message = None
                     hovered_target = next_target
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_r:
-                    orientation = toggle_orientation(orientation)
-                    error_message = None
-                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == pygame.BUTTON_RIGHT:
-                    mouse_position = event.pos
-                    next_target = classify_click(mouse_position, origin, theme)
-                    if next_target != hovered_target:
+                    if not match.is_over:
+                        orientation = toggle_orientation(orientation)
                         error_message = None
-                    hovered_target = next_target
-                    orientation = toggle_orientation(orientation)
-                    error_message = None
-                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == pygame.BUTTON_LEFT:
+                elif (
+                    event.type == pygame.MOUSEBUTTONDOWN
+                    and event.button == pygame.BUTTON_RIGHT
+                ):
                     mouse_position = event.pos
+                    hovered_target = classify_click(
+                        mouse_position,
+                        _board_origin(screen.get_size(), theme),
+                        theme,
+                    )
+                    if not match.is_over:
+                        orientation = toggle_orientation(orientation)
+                        error_message = None
+                elif (
+                    event.type == pygame.MOUSEBUTTONDOWN
+                    and event.button == pygame.BUTTON_LEFT
+                ):
+                    mouse_position = event.pos
+                    sidebar = game_sidebar_layout(
+                        screen.get_size(),
+                        theme,
+                        undo_enabled=bool(match.undo_stack) and match.resigned_by is None,
+                        match_over=match.is_over,
+                    )
+                    action = button_at(mouse_position, sidebar.buttons)
+                    if action == "undo":
+                        if undo_match_move(match):
+                            error_message = None
+                        continue
+                    if action == "resign":
+                        if resign_match(match):
+                            error_message = None
+                        continue
+                    if action == "restart":
+                        match = Match()
+                        orientation = "H"
+                        error_message = None
+                        hovered_target = None
+                        continue
+                    if action == "leave":
+                        match = Match()
+                        orientation = "H"
+                        error_message = None
+                        hovered_target = None
+                        menu_hover_key = None
+                        screen_page = "menu"
+                        continue
+                    if match.is_over:
+                        continue
+
+                    origin = _board_origin(screen.get_size(), theme)
                     next_target = classify_click(mouse_position, origin, theme)
                     if next_target != hovered_target:
                         error_message = None
@@ -111,27 +260,65 @@ def run() -> None:
                         continue
                     kind, row, col = hovered_target
                     if kind == "pawn":
-                        next_state = apply_pawn_click(state, mouse_position, origin, theme)
-                        if next_state is not state:
-                            state = next_state
-                            error_message = None
+                        square = pixel_to_square(mouse_position, origin, theme)
+                        if square is not None:
+                            succeeded, error_message = apply_match_move(
+                                match,
+                                ("M", square[0], square[1]),
+                            )
+                            if succeeded:
+                                error_message = None
                     else:
-                        next_state, error_message = apply_wall_click(
-                            state, row, col, orientation
+                        succeeded, error_message = apply_match_move(
+                            match,
+                            ("W", row, col, orientation),
                         )
-                        if next_state is not state:
-                            state = next_state
+                        if succeeded:
                             orientation = "H"
                             error_message = None
 
             screen.fill(theme.background)
-            preview = None
-            if hovered_target is not None and hovered_target[0] == "wall":
-                preview = wall_preview_info(
-                    state, hovered_target[1], hovered_target[2], orientation
+            if screen_page == "menu":
+                layout = build_menu_layout(screen.get_size(), theme=theme)
+                menu_hover_key = button_at(mouse_position, layout.buttons)
+                draw_menu(screen, layout, theme, menu_hover_key)
+            else:
+                origin = _board_origin(screen.get_size(), theme)
+                sidebar = game_sidebar_layout(
+                    screen.get_size(),
+                    theme,
+                    undo_enabled=bool(match.undo_stack) and match.resigned_by is None,
+                    match_over=match.is_over,
                 )
-            draw_status(screen, state, error_message, (margin, margin), theme)
-            draw_board(screen, state, origin, theme, preview)
+                preview = None
+                if hovered_target is not None and hovered_target[0] == "wall":
+                    preview = wall_preview_info(
+                        match.state,
+                        hovered_target[1],
+                        hovered_target[2],
+                        orientation,
+                    )
+                draw_board(
+                    screen,
+                    match.state,
+                    origin,
+                    theme,
+                    preview,
+                    match.last_wall,
+                    None if match.is_over else match.state.turn,
+                    wall_owners=match.wall_owners,
+                )
+                action_hover = button_at(mouse_position, sidebar.buttons)
+                draw_sidebar(
+                    screen,
+                    sidebar,
+                    match.state,
+                    tuple(match.move_history),
+                    error_message,
+                    match.resigned_by,
+                    action_hover,
+                    theme,
+                )
             pygame.display.flip()
             clock.tick(theme.frame_rate)
     finally:
