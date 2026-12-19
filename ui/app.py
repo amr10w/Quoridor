@@ -1,9 +1,46 @@
-"""Pygame application entry point."""
+"""Pygame application entry point.
+
+Wall orientation resets to horizontal after a successful placement. Illegal-wall
+feedback clears when the hover target changes, the orientation changes, or an
+action succeeds.
+"""
+from typing import Optional, Tuple
+
 import pygame
 
 from game import GameState
-from .board import board_pixel_size, draw_board, pixel_to_square
+from game.moves import Orientation
+from .board import (
+    ClickTarget,
+    board_pixel_size,
+    classify_click,
+    draw_board,
+    draw_status,
+    pixel_to_square,
+    status_panel_height,
+    toggle_orientation,
+    wall_preview_info,
+)
 from .theme import DEFAULT_THEME, Theme
+
+
+def apply_wall_click(
+    state: GameState,
+    row: int,
+    col: int,
+    orientation: Orientation,
+) -> Tuple[GameState, Optional[str]]:
+    if state.is_terminal():
+        return state, None
+
+    move = ("W", row, col, orientation)
+    if state.is_legal(move):
+        return state.apply(move), None
+
+    reason = state.wall_rejection_reason(orientation, row, col)
+    if reason is None:
+        raise RuntimeError("engine rejected a wall without providing a rejection reason")
+    return state, reason
 
 
 def apply_pawn_click(
@@ -27,23 +64,74 @@ def run() -> None:
         pygame.init()
         margin = theme.space_lg
         board_size = board_pixel_size(theme)
-        window_size = board_size + margin * 2
-        origin = (margin, margin)
-        screen = pygame.display.set_mode((window_size, window_size))
+        hud_height = status_panel_height(theme)
+        origin = (margin, margin + hud_height)
+        screen = pygame.display.set_mode(
+            (board_size + margin * 2, board_size + margin * 2 + hud_height)
+        )
         pygame.display.set_caption("Quoridor")
         clock = pygame.time.Clock()
         state = GameState()
+        orientation: Orientation = "H"
+        mouse_position = pygame.mouse.get_pos()
+        hovered_target: Optional[ClickTarget] = classify_click(mouse_position, origin, theme)
+        error_message: Optional[str] = None
         running = True
 
         while running:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     running = False
-                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                    state = apply_pawn_click(state, event.pos, origin, theme)
+                elif state.is_terminal():
+                    continue
+                elif event.type == pygame.MOUSEMOTION:
+                    mouse_position = event.pos
+                    next_target = classify_click(mouse_position, origin, theme)
+                    if next_target != hovered_target:
+                        error_message = None
+                    hovered_target = next_target
+                elif event.type == pygame.KEYDOWN and event.key == pygame.K_r:
+                    orientation = toggle_orientation(orientation)
+                    error_message = None
+                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == pygame.BUTTON_RIGHT:
+                    mouse_position = event.pos
+                    next_target = classify_click(mouse_position, origin, theme)
+                    if next_target != hovered_target:
+                        error_message = None
+                    hovered_target = next_target
+                    orientation = toggle_orientation(orientation)
+                    error_message = None
+                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == pygame.BUTTON_LEFT:
+                    mouse_position = event.pos
+                    next_target = classify_click(mouse_position, origin, theme)
+                    if next_target != hovered_target:
+                        error_message = None
+                    hovered_target = next_target
+                    if hovered_target is None:
+                        continue
+                    kind, row, col = hovered_target
+                    if kind == "pawn":
+                        next_state = apply_pawn_click(state, mouse_position, origin, theme)
+                        if next_state is not state:
+                            state = next_state
+                            error_message = None
+                    else:
+                        next_state, error_message = apply_wall_click(
+                            state, row, col, orientation
+                        )
+                        if next_state is not state:
+                            state = next_state
+                            orientation = "H"
+                            error_message = None
 
             screen.fill(theme.background)
-            draw_board(screen, state, origin, theme)
+            preview = None
+            if hovered_target is not None and hovered_target[0] == "wall":
+                preview = wall_preview_info(
+                    state, hovered_target[1], hovered_target[2], orientation
+                )
+            draw_status(screen, state, error_message, (margin, margin), theme)
+            draw_board(screen, state, origin, theme, preview)
             pygame.display.flip()
             clock.tick(theme.frame_rate)
     finally:
