@@ -66,7 +66,13 @@ def build_menu_layout(
     if page != "main":
         raise ValueError(f"unknown menu page: {page}")
 
-    entries = (("hvh", "Human vs Human"), ("quit", "Quit"))
+    entries = (
+        ("hvh", "Human vs Human"),
+        ("hvc_easy", "Human vs Computer - Easy"),
+        ("hvc_medium", "Human vs Computer - Medium"),
+        ("hvc_hard", "Human vs Computer - Hard"),
+        ("quit", "Quit"),
+    )
     width, height = screen_size
     button_width = min(theme.menu_button_width, width - theme.space_lg * 2)
     content_height = (

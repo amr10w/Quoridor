@@ -17,12 +17,21 @@ def center(button):
     return x + width // 2, y + height // 2
 
 
-def test_main_menu_offers_only_human_vs_human_and_quit():
+def test_main_menu_offers_human_modes_difficulty_levels_and_quit():
     layout = build_menu_layout(game_window_size())
     buttons = {button.key: button for button in layout.buttons}
 
-    assert set(buttons) == {"hvh", "quit"}
+    assert set(buttons) == {
+        "hvh",
+        "hvc_easy",
+        "hvc_medium",
+        "hvc_hard",
+        "quit",
+    }
     assert button_at(center(buttons["hvh"]), layout.buttons) == "hvh"
+    assert button_at(center(buttons["hvc_easy"]), layout.buttons) == "hvc_easy"
+    assert button_at(center(buttons["hvc_medium"]), layout.buttons) == "hvc_medium"
+    assert button_at(center(buttons["hvc_hard"]), layout.buttons) == "hvc_hard"
     assert button_at(center(buttons["quit"]), layout.buttons) == "quit"
 
 

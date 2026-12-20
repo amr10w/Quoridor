@@ -1,11 +1,15 @@
-"""Pygame application entry point for Human vs. Human Quoridor."""
+"""Pygame application entry point for Quoridor."""
+from concurrent.futures import Future
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 import pygame
 
+from ai import create_player
+from ai.base import Player
 from game import BOARD_SIZE, GameState
 from game.moves import Move, Orientation, is_wall_move
+from .ai_worker import AIWorker
 from .board import (
     ClickTarget,
     board_pixel_size,
@@ -149,6 +153,7 @@ def _board_origin(screen_size: Tuple[int, int], theme: Theme) -> Tuple[int, int]
 
 def run() -> None:
     theme = DEFAULT_THEME
+    ai_worker = AIWorker()
     try:
         pygame.init()
         screen = pygame.display.set_mode(game_window_size(theme))
@@ -161,6 +166,8 @@ def run() -> None:
         mouse_position = pygame.mouse.get_pos()
         menu_hover_key: Optional[str] = None
         hovered_target: Optional[ClickTarget] = None
+        ai_player: Optional[Player] = None
+        ai_future: Optional[Future[Move]] = None
         running = True
 
         while running:
@@ -183,6 +190,18 @@ def run() -> None:
                             error_message = None
                             hovered_target = None
                             menu_hover_key = None
+                            ai_player = None
+                            ai_future = None
+                            screen_page = "game"
+                        elif action in {"hvc_easy", "hvc_medium", "hvc_hard"}:
+                            level = action.removeprefix("hvc_")
+                            match = Match()
+                            orientation = "H"
+                            error_message = None
+                            hovered_target = None
+                            menu_hover_key = None
+                            ai_player = create_player(level)
+                            ai_future = None
                             screen_page = "game"
                         elif action == "quit":
                             running = False
@@ -222,23 +241,33 @@ def run() -> None:
                     sidebar = game_sidebar_layout(
                         screen.get_size(),
                         theme,
-                        undo_enabled=bool(match.undo_stack) and match.resigned_by is None,
+                        undo_enabled=(
+                            bool(match.undo_stack)
+                            and match.resigned_by is None
+                            and ai_future is None
+                            and not (
+                                ai_player is not None
+                                and match.state.turn == 1
+                            )
+                        ),
                         match_over=match.is_over,
                     )
                     action = button_at(mouse_position, sidebar.buttons)
                     if action == "undo":
-                        if undo_match_move(match):
+                        if ai_future is None and undo_match_move(match):
                             error_message = None
                         continue
                     if action == "resign":
                         if resign_match(match):
                             error_message = None
+                        ai_future = None
                         continue
                     if action == "restart":
                         match = Match()
                         orientation = "H"
                         error_message = None
                         hovered_target = None
+                        ai_future = None
                         continue
                     if action == "leave":
                         match = Match()
@@ -246,9 +275,13 @@ def run() -> None:
                         error_message = None
                         hovered_target = None
                         menu_hover_key = None
+                        ai_player = None
+                        ai_future = None
                         screen_page = "menu"
                         continue
                     if match.is_over:
+                        continue
+                    if ai_player is not None and match.state.turn == 1:
                         continue
 
                     origin = _board_origin(screen.get_size(), theme)
@@ -277,6 +310,28 @@ def run() -> None:
                             orientation = "H"
                             error_message = None
 
+            if (
+                screen_page == "game"
+                and ai_player is not None
+                and not match.is_over
+                and match.state.turn == 1
+                and ai_future is None
+            ):
+                ai_future = ai_worker.submit(ai_player, match.state)
+
+            if ai_future is not None and ai_future.done():
+                try:
+                    ai_move = ai_future.result()
+                    succeeded, ai_error = apply_match_move(match, ai_move)
+                    if succeeded:
+                        error_message = None
+                    elif ai_error is not None:
+                        error_message = ai_error
+                except Exception as exc:
+                    error_message = f"Computer move failed: {exc}"
+                finally:
+                    ai_future = None
+
             screen.fill(theme.background)
             if screen_page == "menu":
                 layout = build_menu_layout(screen.get_size(), theme=theme)
@@ -287,7 +342,15 @@ def run() -> None:
                 sidebar = game_sidebar_layout(
                     screen.get_size(),
                     theme,
-                    undo_enabled=bool(match.undo_stack) and match.resigned_by is None,
+                    undo_enabled=(
+                        bool(match.undo_stack)
+                        and match.resigned_by is None
+                        and ai_future is None
+                        and not (
+                            ai_player is not None
+                            and match.state.turn == 1
+                        )
+                    ),
                     match_over=match.is_over,
                 )
                 preview = None
@@ -322,6 +385,7 @@ def run() -> None:
             pygame.display.flip()
             clock.tick(theme.frame_rate)
     finally:
+        ai_worker.close()
         pygame.quit()
 
 
