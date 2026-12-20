@@ -129,6 +129,50 @@ def test_headless_human_game_can_place_walls_and_reach_a_goal():
     assert apply_wall_click(state, 3, 4, "H") == (state, None)
 
 
+def test_headless_app_routes_hvc_move_through_ai_worker(monkeypatch):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    from ui import app
+
+    class ImmediateFuture:
+        def done(self):
+            return True
+
+        def result(self):
+            return ("M", 1, 4)
+
+    class ImmediateWorker:
+        def __init__(self):
+            self.submissions = []
+
+        def submit(self, player, state):
+            self.submissions.append((player.name, state.turn))
+            return ImmediateFuture()
+
+        def close(self):
+            pass
+
+    worker = ImmediateWorker()
+    monkeypatch.setattr(app, "AIWorker", lambda: worker)
+
+    theme = DEFAULT_THEME
+    width, height = game_window_size(theme)
+    origin = (
+        theme.layout_margin + theme.board_frame_padding,
+        (height - board_pixel_size(theme)) // 2,
+    )
+    events = [
+        menu_click("hvc_easy"),
+        click(square_center(7, 4, origin)),
+        pygame.event.Event(pygame.QUIT),
+    ]
+    monkeypatch.setattr(pygame.event, "get", lambda: [events.pop(0)])
+
+    app.run()
+
+    assert worker.submissions == [("Greedy", 1)]
+
+
 def test_headless_app_routes_board_and_sidebar_actions(monkeypatch):
     monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
     monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
