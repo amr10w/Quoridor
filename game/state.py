@@ -11,7 +11,7 @@ from typing import FrozenSet, List, Optional, Tuple
 
 from .constants import BOARD_SIZE, GOAL_ROWS, START_POSITIONS, WALLS_PER_PLAYER, WALL_GRID
 from .moves import Move, is_pawn_move, is_wall_move, move_pawn, place_wall
-from .pathfinding import Square, bfs_distance, edge_blocked
+from .pathfinding import Square, edge_blocked, has_path, shortest_path_blocking_walls
 
 
 class IllegalMoveError(ValueError):
@@ -39,18 +39,47 @@ class GameState:
             return []
         moves = self._pawn_moves()
         if self.walls_left[self.turn] > 0:
-            for orientation in ("H", "V"):
-                for r in range(WALL_GRID):
-                    for c in range(WALL_GRID):
-                        if self._wall_is_legal(orientation, r, c):
-                            moves.append(place_wall(r, c, orientation))
+            w = self.walls
+            p0, p1 = self.pawns
+            p0_cut = shortest_path_blocking_walls(w, p0, GOAL_ROWS[0])
+            p1_cut = shortest_path_blocking_walls(w, p1, GOAL_ROWS[1])
+            for r in range(WALL_GRID):
+                for c in range(WALL_GRID):
+                    h_key = ("H", r, c)
+                    v_key = ("V", r, c)
+                    if h_key in w or v_key in w:
+                        continue
+                    # Horizontal wall at (r, c)
+                    if ("H", r, c - 1) not in w and ("H", r, c + 1) not in w:
+                        cuts_0 = p0_cut is None or h_key in p0_cut
+                        cuts_1 = p1_cut is None or h_key in p1_cut
+                        if not cuts_0 and not cuts_1:
+                            moves.append(("W", r, c, "H"))
+                        else:
+                            trial = w | {h_key}
+                            if (not cuts_0 or has_path(trial, p0, GOAL_ROWS[0])) and (
+                                not cuts_1 or has_path(trial, p1, GOAL_ROWS[1])
+                            ):
+                                moves.append(("W", r, c, "H"))
+                    # Vertical wall at (r, c)
+                    if ("V", r - 1, c) not in w and ("V", r + 1, c) not in w:
+                        cuts_0 = p0_cut is None or v_key in p0_cut
+                        cuts_1 = p1_cut is None or v_key in p1_cut
+                        if not cuts_0 and not cuts_1:
+                            moves.append(("W", r, c, "V"))
+                        else:
+                            trial = w | {v_key}
+                            if (not cuts_0 or has_path(trial, p0, GOAL_ROWS[0])) and (
+                                not cuts_1 or has_path(trial, p1, GOAL_ROWS[1])
+                            ):
+                                moves.append(("W", r, c, "V"))
         return moves
 
     def is_legal(self, move: Move) -> bool:
         if self.is_terminal():
             return False
         if is_pawn_move(move):
-            return move_pawn(move[1], move[2]) in self._pawn_moves()
+            return move in self._pawn_moves()
         if is_wall_move(move):
             return self.wall_rejection_reason(move[3], move[1], move[2]) is None
         return False
@@ -66,7 +95,7 @@ class GameState:
             elif not self.is_legal(move):
                 raise IllegalMoveError(f"illegal move: {move}")
         p0, p1 = self.pawns
-        if is_pawn_move(move):
+        if move[0] == "M":
             new_pawns = ((move[1], move[2]), p1) if self.turn == 0 else (p0, (move[1], move[2]))
             return GameState(new_pawns, self.walls_left, self.walls, 1 - self.turn)
         w0, w1 = self.walls_left
@@ -124,7 +153,9 @@ class GameState:
             return "no walls left"
         if orientation not in ("H", "V"):
             return "invalid wall orientation"
-        if not (0 <= r < WALL_GRID and 0 <= c < WALL_GRID):
+        if not (isinstance(r, int) and not isinstance(r, bool)
+                and isinstance(c, int) and not isinstance(c, bool)
+                and 0 <= r < WALL_GRID and 0 <= c < WALL_GRID):
             return "wall out of bounds"
         w = self.walls
         if (orientation, r, c) in w:
@@ -137,7 +168,7 @@ class GameState:
         if orientation == "V" and (("V", r - 1, c) in w or ("V", r + 1, c) in w):
             return "wall overlaps an existing wall"
         trial = w | {(orientation, r, c)}
-        if any(bfs_distance(trial, self.pawns[p], GOAL_ROWS[p]) is None for p in (0, 1)):
+        if not has_path(trial, self.pawns[0], GOAL_ROWS[0]) or not has_path(trial, self.pawns[1], GOAL_ROWS[1]):
             return "wall blocks a player's path"
         return None
 

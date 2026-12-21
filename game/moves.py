@@ -24,9 +24,26 @@ def place_wall(row: int, col: int, orientation: Orientation) -> WallMove:
     return ("W", row, col, orientation)
 
 
-def is_pawn_move(move: Move) -> bool:
-    return move[0] == "M"
+def _is_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
-def is_wall_move(move: Move) -> bool:
-    return move[0] == "W"
+def is_pawn_move(move: object) -> bool:
+    return (
+        isinstance(move, tuple)
+        and len(move) == 3
+        and move[0] == "M"
+        and _is_int(move[1])
+        and _is_int(move[2])
+    )
+
+
+def is_wall_move(move: object) -> bool:
+    return (
+        isinstance(move, tuple)
+        and len(move) == 4
+        and move[0] == "W"
+        and _is_int(move[1])
+        and _is_int(move[2])
+        and isinstance(move[3], str)
+    )

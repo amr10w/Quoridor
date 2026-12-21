@@ -44,9 +44,44 @@ def test_non_terminal_state_has_no_winner():
 
 def test_malformed_move_rejected_by_is_legal_and_apply():
     s = GameState()
-    assert not s.is_legal(("X", 0, 0))
-    with pytest.raises(IllegalMoveError):
-        s.apply(("X", 0, 0))
+    bad_moves = [
+        ("X", 0, 0),
+        (),
+        None,
+        "M",
+        ("M", 7),
+        ("M", 7, 4, "extra"),
+        ("M", 7.0, 4),
+        ("M", True, 4),
+        ("W", 4, 4),
+        ("W", 4, 4, "H", "extra"),
+        ("W", 4.5, 4, "H"),
+        ("W", True, 4, "H"),
+        ("W", 4, 4, 123),
+    ]
+    for bad in bad_moves:
+        assert not s.is_legal(bad), f"expected illegal: {bad!r}"
+        with pytest.raises(IllegalMoveError):
+            s.apply(bad)
+
+
+def test_legal_moves_matches_bruteforce_wall_checks():
+    """Optimized path-cut legal_moves() must match brute-force legality on every state."""
+    rng = random.Random(123)
+    s = GameState()
+    for _ in range(40):
+        if s.is_terminal():
+            break
+        fast_moves = set(s.legal_moves())
+        expected = set(s._pawn_moves())
+        if s.walls_left[s.turn] > 0:
+            for ori in ("H", "V"):
+                for r in range(BOARD_SIZE - 1):
+                    for c in range(BOARD_SIZE - 1):
+                        if s.wall_rejection_reason(ori, r, c) is None:
+                            expected.add(place_wall(r, c, ori))
+        assert fast_moves == expected
+        s = s.apply(rng.choice(sorted(fast_moves)))
 
 
 def test_copy_and_apply_immutability_and_equality():
