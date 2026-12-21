@@ -173,6 +173,113 @@ def test_headless_app_routes_hvc_move_through_ai_worker(monkeypatch):
     assert worker.submissions == [("Greedy", 1)]
 
 
+def test_headless_app_supports_computer_moving_first(monkeypatch):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    from ui import app
+
+    class ImmediateFuture:
+        def __init__(self, move):
+            self._move = move
+
+        def done(self):
+            return True
+
+        def result(self):
+            return self._move
+
+    class ImmediateWorker:
+        def __init__(self):
+            self.submissions = []
+            self._moves = iter([("M", 7, 4), ("M", 6, 4)])
+
+        def submit(self, player, state):
+            self.submissions.append((player.name, state.turn, state.pawns))
+            return ImmediateFuture(next(self._moves))
+
+        def close(self):
+            pass
+
+    worker = ImmediateWorker()
+    monkeypatch.setattr(app, "AIWorker", lambda: worker)
+
+    theme = DEFAULT_THEME
+    width, height = game_window_size(theme)
+    origin = (
+        theme.layout_margin + theme.board_frame_padding,
+        (height - board_pixel_size(theme)) // 2,
+    )
+    events = [
+        menu_click("toggle_first"),
+        menu_click("hvc_easy"),
+        click(square_center(1, 4, origin)),
+        pygame.event.Event(pygame.QUIT),
+    ]
+    monkeypatch.setattr(pygame.event, "get", lambda: [events.pop(0)])
+
+    app.run()
+
+    assert worker.submissions == [
+        ("Greedy", 0, ((8, 4), (0, 4))),
+        ("Greedy", 0, ((7, 4), (1, 4))),
+    ]
+
+
+def test_headless_app_scrolls_and_copies_move_history(monkeypatch):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    from ui import app
+
+    copied = []
+    monkeypatch.setattr(app, "copy_text_to_clipboard", lambda text: (copied.append(text), True)[1])
+
+    theme = DEFAULT_THEME
+    width, height = game_window_size(theme)
+    origin = (
+        theme.layout_margin + theme.board_frame_padding,
+        (height - board_pixel_size(theme)) // 2,
+    )
+    sidebar = game_sidebar_layout((width, height), theme, copy_enabled=True)
+    history_center = center(sidebar.history)
+    copy_center = center(sidebar.copy_history_button.rect)
+
+    # Play enough legal moves back and forth so history overflows the panel.
+    events = [menu_click("hvh")]
+    p0_seq = [(7, 4), (8, 4)]
+    p1_seq = [(1, 4), (0, 4)]
+    for i in range(18):
+        events.append(click(square_center(*p0_seq[i % 2], origin)))
+        events.append(click(square_center(*p1_seq[i % 2], origin)))
+    events.extend([
+        pygame.event.Event(pygame.MOUSEMOTION, {"pos": history_center}),
+        pygame.event.Event(pygame.MOUSEWHEEL, {"x": 0, "y": 5}),
+        click(copy_center),
+        pygame.event.Event(pygame.QUIT),
+    ])
+
+    recorded_scrolls = []
+    recorded_feedback = []
+    real_draw_sidebar = app.draw_sidebar
+
+    def record_sidebar(*args, **kwargs):
+        recorded_scrolls.append(kwargs.get("history_scroll", 0))
+        recorded_feedback.append(kwargs.get("copy_feedback", False))
+        return real_draw_sidebar(*args, **kwargs)
+
+    monkeypatch.setattr(pygame.event, "get", lambda: [events.pop(0)])
+    monkeypatch.setattr(app, "draw_sidebar", record_sidebar)
+
+    app.run()
+
+    assert max(recorded_scrolls) > 0
+    assert any(recorded_feedback)
+    assert len(copied) == 1
+    lines = copied[0].splitlines()
+    assert len(lines) == 36
+    assert lines[0] == "1. P1: moved to e2"
+    assert lines[1] == "2. P2: moved to e8"
+
+
 def test_headless_app_routes_board_and_sidebar_actions(monkeypatch):
     monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
     monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")

@@ -18,6 +18,8 @@ class MenuButton:
     label: str
     rect: Rect
     enabled: bool = True
+    is_toggle: bool = False
+    toggle_on: bool = False
 
 
 @dataclass(frozen=True)
@@ -39,6 +41,7 @@ class SidebarLayout:
     buttons: Tuple[MenuButton, ...]
     controls: Rect
     history: Rect
+    copy_history_button: MenuButton
 
 
 def game_window_size(theme: Theme = DEFAULT_THEME) -> Tuple[int, int]:
@@ -62,16 +65,18 @@ def build_menu_layout(
     page: MenuPage = "main",
     theme: Theme = DEFAULT_THEME,
     message: Optional[str] = None,
+    computer_first: bool = False,
 ) -> MenuLayout:
     if page != "main":
         raise ValueError(f"unknown menu page: {page}")
 
     entries = (
-        ("hvh", "Human vs Human"),
-        ("hvc_easy", "Human vs Computer - Easy"),
-        ("hvc_medium", "Human vs Computer - Medium"),
-        ("hvc_hard", "Human vs Computer - Hard"),
-        ("quit", "Quit"),
+        ("hvh", "Human vs Human", False, False),
+        ("hvc_easy", "Human vs Computer - Easy", False, False),
+        ("hvc_medium", "Human vs Computer - Medium", False, False),
+        ("hvc_hard", "Human vs Computer - Hard", False, False),
+        ("toggle_first", "Computer starts first", True, computer_first),
+        ("quit", "Quit", False, False),
     )
     width, height = screen_size
     button_width = min(theme.menu_button_width, width - theme.space_lg * 2)
@@ -96,8 +101,10 @@ def build_menu_layout(
                 button_width,
                 theme.menu_button_height,
             ),
+            is_toggle=is_toggle,
+            toggle_on=toggle_on,
         )
-        for index, (key, label) in enumerate(entries)
+        for index, (key, label, is_toggle, toggle_on) in enumerate(entries)
     )
     message_y = button_y + len(entries) * (
         theme.menu_button_height + theme.menu_button_gap
@@ -119,6 +126,7 @@ def game_sidebar_layout(
     theme: Theme = DEFAULT_THEME,
     undo_enabled: bool = False,
     match_over: bool = False,
+    copy_enabled: bool = False,
 ) -> SidebarLayout:
     screen_width, screen_height = screen_size
     frame_size = board_pixel_size(theme) + theme.board_frame_padding * 2
@@ -192,6 +200,19 @@ def game_sidebar_layout(
         width,
         max(0, screen_height - theme.layout_margin - history_y),
     )
+    copy_width = 64
+    copy_height = theme.space_lg
+    copy_button = MenuButton(
+        "copy_history",
+        "Copy",
+        (
+            history[0] + history[2] - padding - copy_width,
+            history[1] + padding - theme.space_xs,
+            copy_width,
+            copy_height,
+        ),
+        enabled=copy_enabled,
+    )
     return SidebarLayout(
         (x, theme.layout_margin, width, screen_height - theme.layout_margin * 2),
         player1,
@@ -201,6 +222,7 @@ def game_sidebar_layout(
         buttons,
         controls,
         history,
+        copy_button,
     )
 
 
@@ -258,13 +280,42 @@ def draw_buttons(
             border_radius=theme.ui_corner_radius,
         )
         text = font.render(button.label, True, text_color)
-        surface.blit(
-            text,
-            (
-                button.rect[0] + (button.rect[2] - text.get_width()) // 2,
-                button.rect[1] + (button.rect[3] - text.get_height()) // 2,
-            ),
-        )
+        if button.is_toggle:
+            track_width = 48
+            track_height = 26
+            track_x = button.rect[0] + button.rect[2] - theme.space_md - track_width
+            track_y = button.rect[1] + (button.rect[3] - track_height) // 2
+            track_color = theme.pawn_player0 if button.toggle_on else theme.border
+            pygame.draw.rect(
+                surface,
+                track_color,
+                (track_x, track_y, track_width, track_height),
+                border_radius=track_height // 2,
+            )
+            knob_margin = 3
+            knob_radius = (track_height - knob_margin * 2) // 2
+            knob_x = (
+                track_x + track_width - knob_margin - knob_radius
+                if button.toggle_on
+                else track_x + knob_margin + knob_radius
+            )
+            knob_y = track_y + track_height // 2
+            pygame.draw.circle(surface, theme.text_primary, (knob_x, knob_y), knob_radius)
+            surface.blit(
+                text,
+                (
+                    button.rect[0] + theme.space_md,
+                    button.rect[1] + (button.rect[3] - text.get_height()) // 2,
+                ),
+            )
+        else:
+            surface.blit(
+                text,
+                (
+                    button.rect[0] + (button.rect[2] - text.get_width()) // 2,
+                    button.rect[1] + (button.rect[3] - text.get_height()) // 2,
+                ),
+            )
 
 
 def draw_menu(
@@ -358,6 +409,40 @@ def _draw_player_card(
     )
 
 
+def format_move_history(move_history: Tuple[str, ...]) -> str:
+    return "\n".join(
+        f"{index + 1}. {entry}" for index, entry in enumerate(move_history)
+    )
+
+
+def _history_metrics(
+    layout: SidebarLayout,
+    theme: Theme,
+) -> Tuple[int, int, int, int]:
+    label_font = pygame.font.Font(None, theme.font_small)
+    move_font = pygame.font.Font(None, theme.font_move)
+    header_height = max(label_font.get_height(), layout.copy_history_button.rect[3])
+    content_y = layout.history[1] + theme.sidebar_padding + header_height + theme.space_sm
+    available_height = (
+        layout.history[1] + layout.history[3] - theme.sidebar_padding - content_y
+    )
+    line_step = move_font.get_linesize() + theme.move_history_line_gap
+    visible_count = max(
+        0,
+        (available_height + theme.move_history_line_gap) // line_step,
+    )
+    return content_y, available_height, line_step, visible_count
+
+
+def move_history_max_scroll(
+    layout: SidebarLayout,
+    move_history: Tuple[str, ...],
+    theme: Theme = DEFAULT_THEME,
+) -> int:
+    _, _, _, visible_count = _history_metrics(layout, theme)
+    return max(0, len(move_history) - visible_count)
+
+
 def draw_sidebar(
     surface: pygame.Surface,
     layout: SidebarLayout,
@@ -367,6 +452,8 @@ def draw_sidebar(
     resigned_by: Optional[int],
     hovered_key: Optional[str],
     theme: Theme = DEFAULT_THEME,
+    history_scroll: int = 0,
+    copy_feedback: bool = False,
 ) -> None:
     winner = 1 - resigned_by if resigned_by is not None else state.winner()
     match_over = winner is not None
@@ -471,24 +558,33 @@ def draw_sidebar(
 
     _draw_panel(surface, layout.history, theme)
     history_x = layout.history[0] + theme.sidebar_padding
-    history_y = layout.history[1] + theme.sidebar_padding
+    header_y = layout.history[1] + theme.sidebar_padding
     title = label_font.render("MOVE HISTORY", True, theme.text_muted)
-    surface.blit(title, (history_x, history_y))
-    history_y += title.get_height() + theme.space_sm
-    move_font = pygame.font.Font(None, theme.font_move)
-    line_height = move_font.get_linesize()
-    available_height = layout.history[1] + layout.history[3] - theme.sidebar_padding - history_y
-    line_step = line_height + theme.move_history_line_gap
-    visible_count = max(
-        0,
-        (available_height + theme.move_history_line_gap) // line_step,
+    surface.blit(title, (history_x, header_y))
+    copy_btn = layout.copy_history_button
+    if copy_feedback:
+        copy_btn = MenuButton(
+            copy_btn.key,
+            "Copied!",
+            copy_btn.rect,
+            enabled=copy_btn.enabled,
+        )
+    draw_buttons(surface, (copy_btn,), theme, hovered_key, theme.font_small)
+
+    history_y, available_height, line_step, visible_count = _history_metrics(
+        layout, theme
     )
+    move_font = pygame.font.Font(None, theme.font_move)
     if not move_history:
         empty = move_font.render("No moves yet", True, theme.text_muted)
         surface.blit(empty, (history_x, history_y))
         return
-    first_index = max(0, len(move_history) - visible_count)
-    for index in range(first_index, len(move_history)):
+
+    max_scroll = max(0, len(move_history) - visible_count)
+    scroll = max(0, min(history_scroll, max_scroll))
+    end_index = len(move_history) - scroll
+    first_index = max(0, end_index - visible_count)
+    for index in range(first_index, end_index):
         text = move_font.render(
             f"{index + 1}. {move_history[index]}",
             True,
@@ -496,3 +592,25 @@ def draw_sidebar(
         )
         surface.blit(text, (history_x, history_y))
         history_y += line_step
+
+    if max_scroll > 0 and available_height > 0:
+        track_width = 6
+        track_x = layout.history[0] + layout.history[2] - theme.space_sm - track_width
+        track_y, _, _, _ = _history_metrics(layout, theme)
+        pygame.draw.rect(
+            surface,
+            theme.background,
+            (track_x, track_y, track_width, available_height),
+            border_radius=track_width // 2,
+        )
+        thumb_ratio = visible_count / len(move_history)
+        thumb_height = max(16, int(available_height * thumb_ratio))
+        travel = available_height - thumb_height
+        scroll_ratio = (max_scroll - scroll) / max_scroll
+        thumb_y = track_y + int(travel * scroll_ratio)
+        pygame.draw.rect(
+            surface,
+            theme.border,
+            (track_x, thumb_y, track_width, thumb_height),
+            border_radius=track_width // 2,
+        )

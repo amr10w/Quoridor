@@ -22,9 +22,9 @@ LOSS_SCORE = -10_000.0
 
 DEFAULT_WEIGHTS: Dict[str, float] = {
     "path_diff": 10.0,           # w1: (opp_path - my_path)
-    "wall_diff": 1.2,            # w2: (my_walls - opp_walls)
-    "mobility": 0.4,             # w3: (my_legal_pawn_moves - opp_legal_pawn_moves)
-    "post_jump_distance": 0.6,   # w4: (opp_post_jump_dist - my_post_jump_dist)
+    "wall_diff": 8.0,            # w2: (my_walls - opp_walls) - tuned to avoid early wall burn
+    "mobility": 0.5,             # w3: (my_legal_pawn_moves - opp_legal_pawn_moves)
+    "post_jump_distance": 1.2,   # w4: (opp_post_jump_dist - my_post_jump_dist)
 }
 
 

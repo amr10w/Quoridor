@@ -1,6 +1,9 @@
 """Pygame application entry point for Quoridor."""
 from concurrent.futures import Future
 from dataclasses import dataclass, field
+import subprocess
+import sys
+import time
 from typing import Dict, List, Optional, Tuple
 
 import pygame
@@ -24,8 +27,10 @@ from .menu import (
     button_at,
     draw_menu,
     draw_sidebar,
+    format_move_history,
     game_sidebar_layout,
     game_window_size,
+    move_history_max_scroll,
 )
 from .theme import DEFAULT_THEME, Theme
 
@@ -151,6 +156,39 @@ def _board_origin(screen_size: Tuple[int, int], theme: Theme) -> Tuple[int, int]
     )
 
 
+def _point_in_rect(position: Tuple[int, int], rect: Tuple[int, int, int, int]) -> bool:
+    x, y = position
+    left, top, width, height = rect
+    return left <= x < left + width and top <= y < top + height
+
+
+def copy_text_to_clipboard(text: str) -> bool:
+    """Copy plain text to the system clipboard, returning True on success."""
+    if not text:
+        return False
+    try:
+        if not pygame.scrap.get_init():
+            pygame.scrap.init()
+        pygame.scrap.put(pygame.SCRAP_TEXT, text.encode("utf-8"))
+        return True
+    except pygame.error:
+        pass
+
+    if sys.platform == "win32":
+        try:
+            subprocess.run(
+                ["clip"],
+                input=text.encode("utf-16-le"),
+                check=True,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            return True
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    return False
+
+
 def run() -> None:
     theme = DEFAULT_THEME
     ai_worker = AIWorker()
@@ -167,15 +205,51 @@ def run() -> None:
         menu_hover_key: Optional[str] = None
         hovered_target: Optional[ClickTarget] = None
         ai_player: Optional[Player] = None
+        ai_turn = 1
+        computer_first = False
         ai_future: Optional[Future[Move]] = None
+        history_scroll = 0
+        history_copied_until = 0.0
         running = True
+
+        def _make_sidebar() -> object:
+            return game_sidebar_layout(
+                screen.get_size(),
+                theme,
+                undo_enabled=(
+                    bool(match.undo_stack)
+                    and match.resigned_by is None
+                    and ai_future is None
+                    and not (
+                        ai_player is not None
+                        and match.state.turn == ai_turn
+                    )
+                ),
+                match_over=match.is_over,
+                copy_enabled=bool(match.move_history),
+            )
+
+        def _copy_history() -> None:
+            nonlocal error_message, history_copied_until
+            text = format_move_history(tuple(match.move_history))
+            if not text:
+                return
+            if copy_text_to_clipboard(text):
+                history_copied_until = time.monotonic() + 1.5
+                error_message = None
+            else:
+                error_message = "Could not copy move history."
 
         while running:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     running = False
                 elif screen_page == "menu":
-                    layout = build_menu_layout(screen.get_size(), theme=theme)
+                    layout = build_menu_layout(
+                        screen.get_size(),
+                        theme=theme,
+                        computer_first=computer_first,
+                    )
                     if event.type == pygame.MOUSEMOTION:
                         mouse_position = event.pos
                         menu_hover_key = button_at(mouse_position, layout.buttons)
@@ -184,14 +258,19 @@ def run() -> None:
                         and event.button == pygame.BUTTON_LEFT
                     ):
                         action = button_at(event.pos, layout.buttons)
-                        if action == "hvh":
+                        if action == "toggle_first":
+                            computer_first = not computer_first
+                        elif action == "hvh":
                             match = Match()
                             orientation = "H"
                             error_message = None
                             hovered_target = None
                             menu_hover_key = None
                             ai_player = None
+                            ai_turn = 1
                             ai_future = None
+                            history_scroll = 0
+                            history_copied_until = 0.0
                             screen_page = "game"
                         elif action in {"hvc_easy", "hvc_medium", "hvc_hard"}:
                             level = action.removeprefix("hvc_")
@@ -201,11 +280,24 @@ def run() -> None:
                             hovered_target = None
                             menu_hover_key = None
                             ai_player = create_player(level)
+                            ai_turn = 0 if computer_first else 1
                             ai_future = None
+                            history_scroll = 0
+                            history_copied_until = 0.0
                             screen_page = "game"
                         elif action == "quit":
                             running = False
                     continue
+                elif event.type == pygame.MOUSEWHEEL:
+                    sidebar = _make_sidebar()
+                    if _point_in_rect(mouse_position, sidebar.history):
+                        max_scroll = move_history_max_scroll(
+                            sidebar, tuple(match.move_history), theme
+                        )
+                        history_scroll = max(
+                            0,
+                            min(history_scroll + event.y, max_scroll),
+                        )
                 elif event.type == pygame.MOUSEMOTION:
                     mouse_position = event.pos
                     next_target = classify_click(
@@ -220,6 +312,12 @@ def run() -> None:
                     if not match.is_over:
                         orientation = toggle_orientation(orientation)
                         error_message = None
+                elif (
+                    event.type == pygame.KEYDOWN
+                    and event.key == pygame.K_c
+                    and (event.mod & pygame.KMOD_CTRL)
+                ):
+                    _copy_history()
                 elif (
                     event.type == pygame.MOUSEBUTTONDOWN
                     and event.button == pygame.BUTTON_RIGHT
@@ -238,24 +336,21 @@ def run() -> None:
                     and event.button == pygame.BUTTON_LEFT
                 ):
                     mouse_position = event.pos
-                    sidebar = game_sidebar_layout(
-                        screen.get_size(),
-                        theme,
-                        undo_enabled=(
-                            bool(match.undo_stack)
-                            and match.resigned_by is None
-                            and ai_future is None
-                            and not (
-                                ai_player is not None
-                                and match.state.turn == 1
-                            )
-                        ),
-                        match_over=match.is_over,
-                    )
+                    sidebar = _make_sidebar()
+                    if (
+                        button_at(mouse_position, (sidebar.copy_history_button,))
+                        == "copy_history"
+                    ):
+                        _copy_history()
+                        continue
                     action = button_at(mouse_position, sidebar.buttons)
                     if action == "undo":
                         if ai_future is None and undo_match_move(match):
                             error_message = None
+                            max_scroll = move_history_max_scroll(
+                                _make_sidebar(), tuple(match.move_history), theme
+                            )
+                            history_scroll = min(history_scroll, max_scroll)
                         continue
                     if action == "resign":
                         if resign_match(match):
@@ -268,6 +363,8 @@ def run() -> None:
                         error_message = None
                         hovered_target = None
                         ai_future = None
+                        history_scroll = 0
+                        history_copied_until = 0.0
                         continue
                     if action == "leave":
                         match = Match()
@@ -276,12 +373,15 @@ def run() -> None:
                         hovered_target = None
                         menu_hover_key = None
                         ai_player = None
+                        ai_turn = 1
                         ai_future = None
+                        history_scroll = 0
+                        history_copied_until = 0.0
                         screen_page = "menu"
                         continue
                     if match.is_over:
                         continue
-                    if ai_player is not None and match.state.turn == 1:
+                    if ai_player is not None and match.state.turn == ai_turn:
                         continue
 
                     origin = _board_origin(screen.get_size(), theme)
@@ -311,10 +411,11 @@ def run() -> None:
                             error_message = None
 
             if (
-                screen_page == "game"
+                running
+                and screen_page == "game"
                 and ai_player is not None
                 and not match.is_over
-                and match.state.turn == 1
+                and match.state.turn == ai_turn
                 and ai_future is None
             ):
                 ai_future = ai_worker.submit(ai_player, match.state)
@@ -334,25 +435,16 @@ def run() -> None:
 
             screen.fill(theme.background)
             if screen_page == "menu":
-                layout = build_menu_layout(screen.get_size(), theme=theme)
+                layout = build_menu_layout(
+                    screen.get_size(),
+                    theme=theme,
+                    computer_first=computer_first,
+                )
                 menu_hover_key = button_at(mouse_position, layout.buttons)
                 draw_menu(screen, layout, theme, menu_hover_key)
             else:
                 origin = _board_origin(screen.get_size(), theme)
-                sidebar = game_sidebar_layout(
-                    screen.get_size(),
-                    theme,
-                    undo_enabled=(
-                        bool(match.undo_stack)
-                        and match.resigned_by is None
-                        and ai_future is None
-                        and not (
-                            ai_player is not None
-                            and match.state.turn == 1
-                        )
-                    ),
-                    match_over=match.is_over,
-                )
+                sidebar = _make_sidebar()
                 preview = None
                 if hovered_target is not None and hovered_target[0] == "wall":
                     preview = wall_preview_info(
@@ -371,7 +463,10 @@ def run() -> None:
                     None if match.is_over else match.state.turn,
                     wall_owners=match.wall_owners,
                 )
-                action_hover = button_at(mouse_position, sidebar.buttons)
+                action_hover = button_at(
+                    mouse_position,
+                    sidebar.buttons + (sidebar.copy_history_button,),
+                )
                 draw_sidebar(
                     screen,
                     sidebar,
@@ -381,6 +476,8 @@ def run() -> None:
                     match.resigned_by,
                     action_hover,
                     theme,
+                    history_scroll=history_scroll,
+                    copy_feedback=time.monotonic() < history_copied_until,
                 )
             pygame.display.flip()
             clock.tick(theme.frame_rate)

@@ -5,9 +5,12 @@ from game import GameState
 from ui.menu import (
     build_menu_layout,
     button_at,
+    draw_menu,
     draw_sidebar,
+    format_move_history,
     game_sidebar_layout,
     game_window_size,
+    move_history_max_scroll,
 )
 from ui.theme import DEFAULT_THEME
 
@@ -26,13 +29,43 @@ def test_main_menu_offers_human_modes_difficulty_levels_and_quit():
         "hvc_easy",
         "hvc_medium",
         "hvc_hard",
+        "toggle_first",
         "quit",
     }
+    assert buttons["toggle_first"].label == "Computer starts first"
+    assert buttons["toggle_first"].is_toggle is True
+    assert buttons["toggle_first"].toggle_on is False
     assert button_at(center(buttons["hvh"]), layout.buttons) == "hvh"
     assert button_at(center(buttons["hvc_easy"]), layout.buttons) == "hvc_easy"
     assert button_at(center(buttons["hvc_medium"]), layout.buttons) == "hvc_medium"
     assert button_at(center(buttons["hvc_hard"]), layout.buttons) == "hvc_hard"
+    assert button_at(center(buttons["toggle_first"]), layout.buttons) == "toggle_first"
     assert button_at(center(buttons["quit"]), layout.buttons) == "quit"
+
+    computer_first_layout = build_menu_layout(
+        game_window_size(),
+        computer_first=True,
+    )
+    computer_first_buttons = {
+        button.key: button for button in computer_first_layout.buttons
+    }
+    assert computer_first_buttons["toggle_first"].label == "Computer starts first"
+    assert computer_first_buttons["toggle_first"].is_toggle is True
+    assert computer_first_buttons["toggle_first"].toggle_on is True
+
+    pygame.font.init()
+    surface_off = pygame.Surface(game_window_size())
+    surface_on = pygame.Surface(game_window_size())
+    draw_menu(surface_off, layout, DEFAULT_THEME)
+    draw_menu(surface_on, computer_first_layout, DEFAULT_THEME)
+    # Pill toggle knob moves from left (OFF) to right (ON) and track turns cyan.
+    btn = buttons["toggle_first"].rect
+    left_knob = (btn[0] + btn[2] - DEFAULT_THEME.space_md - 35, btn[1] + btn[3] // 2)
+    right_knob = (btn[0] + btn[2] - DEFAULT_THEME.space_md - 13, btn[1] + btn[3] // 2)
+    assert surface_off.get_at(left_knob)[:3] == DEFAULT_THEME.text_primary
+    assert surface_off.get_at(right_knob)[:3] == DEFAULT_THEME.border
+    assert surface_on.get_at(left_knob)[:3] == DEFAULT_THEME.pawn_player0
+    assert surface_on.get_at(right_knob)[:3] == DEFAULT_THEME.text_primary
 
 
 def test_sidebar_buttons_use_their_rendered_rects_and_disable_by_match_state():
@@ -91,3 +124,45 @@ def test_player_card_pawn_icons_use_a_bright_white_specular_highlight():
         highlight = surface.get_at(sample)
         assert min(highlight[:3]) > 160
         assert sum(highlight[:3]) > 650
+
+
+def test_move_history_formatting_scroll_and_copy_button():
+    pygame.font.init()
+    theme = DEFAULT_THEME
+    size = game_window_size(theme)
+    empty_sidebar = game_sidebar_layout(size, theme, copy_enabled=False)
+    assert not empty_sidebar.copy_history_button.enabled
+    assert button_at(center(empty_sidebar.copy_history_button), (empty_sidebar.copy_history_button,)) is None
+
+    sidebar = game_sidebar_layout(size, theme, copy_enabled=True)
+    copy_rect = sidebar.copy_history_button.rect
+    hist_rect = sidebar.history
+    assert copy_rect[0] >= hist_rect[0]
+    assert copy_rect[0] + copy_rect[2] <= hist_rect[0] + hist_rect[2]
+    assert copy_rect[1] >= hist_rect[1]
+    assert button_at(center(sidebar.copy_history_button), (sidebar.copy_history_button,)) == "copy_history"
+
+    short_history = ("P1: moved to e2", "P2: moved to e8")
+    assert format_move_history(short_history) == "1. P1: moved to e2\n2. P2: moved to e8"
+    assert move_history_max_scroll(sidebar, short_history, theme) == 0
+
+    long_history = tuple(f"P{(i % 2) + 1}: moved to e{(i % 8) + 1}" for i in range(40))
+    max_scroll = move_history_max_scroll(sidebar, long_history, theme)
+    assert max_scroll > 0
+
+    surface = pygame.Surface(size)
+    draw_sidebar(
+        surface,
+        sidebar,
+        GameState(),
+        long_history,
+        None,
+        None,
+        None,
+        theme,
+        history_scroll=max_scroll,
+        copy_feedback=True,
+    )
+    # Scrollbar thumb should render at the top of the track when scrolled all the way up.
+    track_x = hist_rect[0] + hist_rect[2] - theme.space_sm - 3
+    assert surface.get_at((track_x, copy_rect[1] + copy_rect[3] + theme.space_sm + 6))[:3] == theme.border
