@@ -101,3 +101,66 @@ def test_changing_weights_changes_preferred_move():
     # Path-heavy prefers blocking wall (+19 vs +10); wall-heavy prefers advancing (+2 vs -1).
     assert path_heavy.evaluate(s.apply(block), 0) > path_heavy.evaluate(s.apply(advance), 0)
     assert wall_heavy.evaluate(s.apply(advance), 0) > wall_heavy.evaluate(s.apply(block), 0)
+
+
+def test_path_diff_feature_measures_shortest_path_with_detour():
+    # Equal walls and starting row distance, except ("H", 1, 4) forces player 1 to detour.
+    walls = frozenset({("H", 1, 4)})
+    s = GameState(pawns=((7, 1), (1, 4)), walls=walls, walls_left=(10, 10), turn=0)
+    ev = Evaluator({"path_diff": 10.0, "wall_diff": 0.0, "mobility": 0.0, "post_jump_distance": 0.0})
+    feats = ev.features(s, 0)
+    # p0 at (7,1) -> row 0 is 7; p1 at (1,4) detours around ("H", 1, 4) -> 8 steps to row 8.
+    assert feats["path_diff"] == 1.0
+    assert ev.evaluate(s, 0) == pytest.approx(10.0)
+    assert ev.evaluate(s, 1) == pytest.approx(-10.0)
+
+
+def test_wall_diff_feature_isolated():
+    # Symmetric pawn positions so path_diff, mobility, and post_jump_distance are all 0.
+    s = GameState(pawns=((6, 4), (2, 4)), walls_left=(7, 3), turn=0)
+    ev = Evaluator()
+    feats = ev.features(s, 0)
+    assert feats["path_diff"] == 0.0
+    assert feats["mobility"] == 0.0
+    assert feats["post_jump_distance"] == 0.0
+    assert feats["wall_diff"] == 4.0
+    assert ev.evaluate(s, 0) == pytest.approx(DEFAULT_WEIGHTS["wall_diff"] * 4.0)
+
+
+def test_mobility_feature_exact_counts_and_positive_case():
+    # Boxed p1 (1 legal move) vs open p0 (4 legal moves) at symmetric distances to goal.
+    walls = frozenset({("V", 1, 3), ("V", 1, 4), ("H", 0, 4)})
+    s = GameState(pawns=((7, 4), (1, 4)), walls=walls, walls_left=(10, 10), turn=0)
+    ev = Evaluator({"path_diff": 0.0, "wall_diff": 0.0, "mobility": 0.5, "post_jump_distance": 0.0})
+    feats = ev.features(s, 0)
+    assert feats["mobility"] == 3.0
+    assert ev.evaluate(s, 0) == pytest.approx(1.5)
+
+
+def test_post_jump_distance_captures_diagonal_jump_and_asymmetry():
+    ev = Evaluator()
+    # Both straight jumps blocked; diagonal side-jumps govern best next-step distance.
+    diag_state = GameState(
+        pawns=((4, 4), (3, 4)),
+        walls=frozenset({("H", 2, 4), ("H", 4, 4)}),
+        turn=0,
+    )
+    diag_feats = ev.features(diag_state, 0)
+    # p0 diagonal-jumps to (3,3) (dist 3); p1 diagonal-jumps to (4,3) (dist 4).
+    assert diag_feats["post_jump_distance"] == 1.0
+
+    # Edge asymmetry: p1 at (0,4) straight-jumps 2 steps closer to row 8, while p0 at (1,4)
+    # can only diagonal-jump 1 step closer to row 0, so post_jump_distance != path_diff.
+    edge_state = GameState(pawns=((1, 4), (0, 4)), turn=0)
+    edge_feats = ev.features(edge_state, 0)
+    assert edge_feats["path_diff"] == 7.0
+    assert edge_feats["post_jump_distance"] == 6.0
+
+
+def test_terminal_score_overrides_heuristic_features():
+    ev = Evaluator()
+    # Player 0 reaches goal row 0 despite having 0 walls left vs opponent's 10.
+    p0_win = GameState(pawns=((0, 4), (1, 4)), walls_left=(0, 10), turn=1)
+    assert ev.evaluate(p0_win, 0) == WIN_SCORE
+    assert ev.evaluate(p0_win, 1) == LOSS_SCORE
+
