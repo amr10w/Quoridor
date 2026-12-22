@@ -17,6 +17,8 @@ UPPERBOUND = 2
 
 
 class TTEntry(NamedTuple):
+    """Single transposition-table record storing search depth, bound flag, score, and best move."""
+
     depth: int
     flag: int
     score: float
@@ -98,10 +100,12 @@ class TranspositionTable:
         return len(self._table)
 
     def clear(self) -> None:
+        """Remove all cached entries and reset lookup counters."""
         self._table.clear()
         self.reset_stats()
 
     def reset_stats(self) -> None:
+        """Reset per-search hit/miss/cutoff counters while keeping stored entries."""
         self.lookups = 0
         self.hits = 0
         self.misses = 0

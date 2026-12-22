@@ -11,6 +11,7 @@ _REGISTRY: Dict[str, Callable[..., Player]] = {}
 
 
 def register(key: str):
+    """Decorator that registers a `Player` factory under `key`."""
     def decorator(factory: Callable[..., Player]):
         if key in _REGISTRY:
             raise ValueError(f"player '{key}' already registered")
@@ -20,6 +21,7 @@ def register(key: str):
 
 
 def create_player(key: str, **options) -> Player:
+    """Instantiate a registered player by `key`, forwarding keyword `options`."""
     try:
         return _REGISTRY[key](**options)
     except KeyError:
@@ -27,4 +29,5 @@ def create_player(key: str, **options) -> Player:
 
 
 def available_players() -> List[str]:
+    """Return a sorted list of all registered player keys."""
     return sorted(_REGISTRY)

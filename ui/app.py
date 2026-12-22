@@ -40,6 +40,8 @@ MatchSnapshot = Tuple[GameState, Optional[WallId], Tuple[Tuple[WallId, int], ...
 
 @dataclass
 class Match:
+    """Mutable UI session state wrapping an immutable `GameState`, undo history, and metadata."""
+
     state: GameState = field(default_factory=GameState)
     undo_stack: List[MatchSnapshot] = field(default_factory=list)
     move_history: List[str] = field(default_factory=list)
@@ -49,10 +51,12 @@ class Match:
 
     @property
     def is_over(self) -> bool:
+        """True if either player resigned or reached their goal row."""
         return self.resigned_by is not None or self.state.is_terminal()
 
     @property
     def winner(self) -> Optional[int]:
+        """Return the winning player index (0 or 1), or None while the match is active."""
         if self.resigned_by is not None:
             return 1 - self.resigned_by
         return self.state.winner()
@@ -63,6 +67,7 @@ def _square_notation(row: int, col: int) -> str:
 
 
 def move_notation(player: int, move: Move) -> str:
+    """Format a move into human-readable algebraic notation for the sidebar log."""
     if is_wall_move(move):
         orientation = move[3].lower()
         return f"P{player + 1}: placed wall {_square_notation(move[1], move[2])}{orientation}"
@@ -75,16 +80,13 @@ def apply_wall_click(
     col: int,
     orientation: Orientation,
 ) -> Tuple[GameState, Optional[str]]:
+    """Attempt to place a wall at `(row, col, orientation)`; return `(next_state, error)`."""
     if state.is_terminal():
         return state, None
 
-    move = ("W", row, col, orientation)
-    if state.is_legal(move):
-        return state.apply(move), None
-
     reason = state.wall_rejection_reason(orientation, row, col)
     if reason is None:
-        raise RuntimeError("engine rejected a wall without providing a rejection reason")
+        return state.apply(("W", row, col, orientation), validate=False), None
     return state, reason
 
 
@@ -94,6 +96,7 @@ def apply_pawn_click(
     origin: tuple[int, int],
     theme: Theme = DEFAULT_THEME,
 ) -> GameState:
+    """Apply a pawn move if `position` lands on a legal destination square."""
     square = pixel_to_square(position, origin, theme)
     if square is None:
         return state
@@ -104,6 +107,7 @@ def apply_pawn_click(
 
 
 def apply_match_move(match: Match, move: Move) -> Tuple[bool, Optional[str]]:
+    """Validate and apply `move` to `match`, recording undo snapshot and move log."""
     if match.is_over:
         return False, None
 
@@ -134,6 +138,7 @@ def apply_match_move(match: Match, move: Move) -> Tuple[bool, Optional[str]]:
 
 
 def undo_match_move(match: Match) -> bool:
+    """Revert the most recent move in `match`; return False if unavailable."""
     if match.resigned_by is not None or not match.undo_stack:
         return False
     match.state, match.last_wall, owners = match.undo_stack.pop()
@@ -143,6 +148,7 @@ def undo_match_move(match: Match) -> bool:
 
 
 def resign_match(match: Match) -> bool:
+    """Mark the active player as having resigned; return False if already over."""
     if match.is_over:
         return False
     match.resigned_by = match.state.turn

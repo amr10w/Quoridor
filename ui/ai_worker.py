@@ -20,11 +20,13 @@ class AIWorker:
         self._closed = False
 
     def submit(self, player: Player, state: GameState) -> Future[Move]:
+        """Schedule `player.choose_move` on a copy of `state` in the background thread."""
         if self._closed:
             raise RuntimeError("AI worker is closed")
         return self._executor.submit(player.choose_move, state.copy())
 
     def close(self) -> None:
+        """Shut down the worker executor and cancel any queued moves."""
         if self._closed:
             return
         self._closed = True

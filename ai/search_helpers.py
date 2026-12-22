@@ -4,12 +4,11 @@ All helpers operate purely on the `game/` contract without modifying `game/`.
 Used by GreedyPlayer, MinimaxPlayer, AlphaBetaPlayer, and Evaluator.
 """
 from collections import deque
-from typing import FrozenSet, List, Optional, Set, Tuple
+from typing import List, Optional, Set, Tuple
 
 from game import GameState, Move, place_wall
 from game.constants import BOARD_SIZE, GOAL_ROWS, WALL_GRID
-from game.moves import move_pawn
-from game.pathfinding import Square, Walls, edge_blocked
+from game.pathfinding import Square, Walls, edge_blocked, has_path
 
 INF_DIST = 10_000
 _DIRECTIONS = ((-1, 0), (1, 0), (0, -1), (0, 1))
@@ -148,46 +147,6 @@ def wall_geometrically_legal(walls: Walls, orientation: str, r: int, c: int) -> 
     return True
 
 
-def _has_path_bfs(walls: Walls, start: Square, goal_row: int) -> bool:
-    """Fast boolean reachability check (stops immediately on reaching `goal_row`)."""
-    if start[0] == goal_row:
-        return True
-    size = BOARD_SIZE
-    visited = [False] * (size * size)
-    r0, c0 = start
-    visited[r0 * size + c0] = True
-    queue: deque[Square] = deque([(r0, c0)])
-    while queue:
-        r, c = queue.popleft()
-        if r > 0 and not (("H", r - 1, c) in walls or ("H", r - 1, c - 1) in walls):
-            nr = r - 1
-            idx = nr * size + c
-            if not visited[idx]:
-                if nr == goal_row:
-                    return True
-                visited[idx] = True
-                queue.append((nr, c))
-        if r < size - 1 and not (("H", r, c) in walls or ("H", r, c - 1) in walls):
-            nr = r + 1
-            idx = nr * size + c
-            if not visited[idx]:
-                if nr == goal_row:
-                    return True
-                visited[idx] = True
-                queue.append((nr, c))
-        if c > 0 and not (("V", r, c - 1) in walls or ("V", r - 1, c - 1) in walls):
-            idx = r * size + (c - 1)
-            if not visited[idx]:
-                visited[idx] = True
-                queue.append((r, c - 1))
-        if c < size - 1 and not (("V", r, c) in walls or ("V", r - 1, c) in walls):
-            idx = r * size + (c + 1)
-            if not visited[idx]:
-                visited[idx] = True
-                queue.append((r, c + 1))
-    return False
-
-
 def wall_is_legal_fast(
     state: GameState,
     orientation: str,
@@ -196,7 +155,7 @@ def wall_is_legal_fast(
     p0_edges: Optional[Set[Edge]] = None,
     p1_edges: Optional[Set[Edge]] = None,
 ) -> bool:
-    """Exact wall legality check that skips BFS whenever existing paths stay intact.
+    """Exact wall legality check that skips search whenever existing paths stay intact.
 
     Theorem: if a wall does not cut any edge of player `p`'s existing shortest path,
     that path remains valid and `p` is guaranteed not to be trapped.
@@ -213,46 +172,16 @@ def wall_is_legal_fast(
         return True
 
     trial = walls | {(orientation, r, c)}
-    if cuts_p0 and not _has_path_bfs(trial, state.pawns[0], GOAL_ROWS[0]):
+    if cuts_p0 and not has_path(trial, state.pawns[0], GOAL_ROWS[0]):
         return False
-    if cuts_p1 and not _has_path_bfs(trial, state.pawns[1], GOAL_ROWS[1]):
+    if cuts_p1 and not has_path(trial, state.pawns[1], GOAL_ROWS[1]):
         return False
     return True
 
 
 def pawn_moves_for(state: GameState, player: int) -> List[Move]:
     """Return all legal pawn moves for `player` (even if it is not `player`'s turn)."""
-    r, c = state.pawns[player]
-    opp = state.pawns[1 - player]
-    walls = state.walls
-    size = BOARD_SIZE
-    moves: List[Move] = []
-
-    for dr, dc in _DIRECTIONS:
-        nr, nc = r + dr, c + dc
-        if not (0 <= nr < size and 0 <= nc < size):
-            continue
-        if edge_blocked(walls, r, c, dr, dc):
-            continue
-
-        if (nr, nc) != opp:
-            moves.append(move_pawn(nr, nc))
-            continue
-
-        # Straight jump over adjacent opponent.
-        jr, jc = nr + dr, nc + dc
-        if (0 <= jr < size and 0 <= jc < size
-                and not edge_blocked(walls, nr, nc, dr, dc)):
-            moves.append(move_pawn(jr, jc))
-        else:
-            # Diagonal side-jumps when straight jump is blocked by wall or edge.
-            for pdr, pdc in ((dc, dr), (-dc, -dr)):
-                sr, sc = nr + pdr, nc + pdc
-                if (0 <= sr < size and 0 <= sc < size
-                        and not edge_blocked(walls, nr, nc, pdr, pdc)):
-                    moves.append(move_pawn(sr, sc))
-
-    return moves
+    return state.pawn_moves_for(player)
 
 
 def _wall_anchors_near_squares(squares: Set[Square], radius: int = 1) -> Set[Tuple[int, int]]:

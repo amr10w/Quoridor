@@ -73,6 +73,7 @@ class AlphaBetaPlayer:
             raise _SearchTimeout
 
     def choose_move(self, state: GameState) -> Move:
+        """Run iterative-deepening Negamax Alpha-Beta within `time_limit` and return the best move."""
         if state.is_terminal():
             raise ValueError("cannot choose a move in a terminal state")
 
