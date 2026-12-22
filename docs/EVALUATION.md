@@ -61,3 +61,5 @@ In [`test_changing_weights_changes_preferred_move`](../tests/test_ai_evaluator.p
 - **Block (`("W", 6, 4, "H")`):** forces player 1 around the vertical corridor (`path_diff` increases by `+2`), while `wall_diff` changes by `-1`.
 
 With `path_diff = 10.0, wall_diff = 1.0`, blocking scores `+19.0` vs advancing `+10.0` (AI blocks). With `path_diff = 2.0, wall_diff = 5.0`, advancing scores `+2.0` vs blocking `-1.0` (AI conserves its wall and advances).
+
+For full self-play weight tuning runs and a board-diagram walkthrough showing how changing a single weight flips `AlphaBetaPlayer`'s decision, see [`docs/WEIGHT_TUNING.md`](WEIGHT_TUNING.md).

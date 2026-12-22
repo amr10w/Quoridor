@@ -23,10 +23,15 @@ class GameResult:
     avg_move_s: Tuple[float, float]     # average move time per player (seconds)
 
 
-def play_game(p0: Player, p1: Player, max_plies: int = DEFAULT_MAX_PLIES) -> GameResult:
-    """Play one game from the starting position. p0 moves first."""
+def play_game(
+    p0: Player,
+    p1: Player,
+    max_plies: int = DEFAULT_MAX_PLIES,
+    initial_state: Optional[GameState] = None,
+) -> GameResult:
+    """Play one game from `initial_state` (or the starting position). p0 moves first."""
     players = (p0, p1)
-    state = GameState()
+    state = initial_state.copy() if initial_state is not None else GameState()
     times = ([], [])
     plies = 0
 
