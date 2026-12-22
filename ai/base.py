@@ -9,6 +9,8 @@ from game import GameState, Move
 
 
 class Player(Protocol):
+    """Minimal protocol implemented by all Quoridor AI players."""
+
     name: str
 
     def choose_move(self, state: GameState) -> Move:

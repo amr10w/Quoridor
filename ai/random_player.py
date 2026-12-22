@@ -7,10 +7,13 @@ from .registry import register
 
 @register("random")
 class RandomPlayer:
+    """Baseline agent that selects uniformly at random from all legal moves."""
+
     name = "Random"
 
     def __init__(self, seed=None):
         self._rng = random.Random(seed)   # injected seed -> reproducible experiments
 
     def choose_move(self, state: GameState) -> Move:
+        """Return a uniformly random legal move for `state.turn`."""
         return self._rng.choice(state.legal_moves())

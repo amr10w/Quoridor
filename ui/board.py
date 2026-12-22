@@ -17,6 +17,7 @@ WallPreview = Tuple[WallMove, bool, Optional[str]]
 
 
 def board_pixel_size(theme: Theme = DEFAULT_THEME) -> int:
+    """Return the total square board width/height in pixels for `theme`."""
     return BOARD_SIZE * theme.cell_size + (BOARD_SIZE - 1) * theme.wall_thickness
 
 
@@ -26,6 +27,7 @@ def square_center(
     origin: Origin = (0, 0),
     theme: Theme = DEFAULT_THEME,
 ) -> Origin:
+    """Return the pixel center `(x, y)` of board square `(row, col)`."""
     if not (0 <= row < BOARD_SIZE and 0 <= col < BOARD_SIZE):
         raise ValueError("square is outside the board")
 
@@ -41,6 +43,7 @@ def pixel_to_square(
     origin: Origin = (0, 0),
     theme: Theme = DEFAULT_THEME,
 ) -> Optional[Square]:
+    """Map a pixel coordinate to `(row, col)`, or None if on a groove or off-board."""
     x = position[0] - origin[0]
     y = position[1] - origin[1]
     size = board_pixel_size(theme)
@@ -94,6 +97,7 @@ def classify_click(
 
 
 def toggle_orientation(orientation: Orientation) -> Orientation:
+    """Flip wall orientation between horizontal (`'H'`) and vertical (`'V'`)."""
     if orientation == "H":
         return "V"
     if orientation == "V":
@@ -108,6 +112,7 @@ def wall_pixel_rect(
     origin: Origin = (0, 0),
     theme: Theme = DEFAULT_THEME,
 ) -> Tuple[int, int, int, int]:
+    """Return the `(x, y, width, height)` bounding rectangle for a wall."""
     if not (0 <= row < WALL_GRID and 0 <= col < WALL_GRID):
         raise ValueError("wall anchor is outside the board")
 
@@ -136,23 +141,20 @@ def wall_preview_info(
     col: int,
     orientation: Orientation,
 ) -> Optional[WallPreview]:
+    """Return `(move, is_legal, rejection_reason)` for a hovered wall, or None if unavailable."""
     if state.is_terminal() or state.walls_left[state.turn] <= 0:
         return None
 
     move = ("W", row, col, orientation)
-    legal = state.is_legal(move)
-    reason = None if legal else state.wall_rejection_reason(orientation, row, col)
-    if not legal and reason is None:
-        raise RuntimeError("engine rejected a wall without providing a rejection reason")
-    return move, legal, reason
+    reason = state.wall_rejection_reason(orientation, row, col)
+    return move, (reason is None), reason
 
 
 def pawn_destinations(state: GameState) -> Set[Square]:
-    return {
-        (move[1], move[2])
-        for move in state.legal_moves()
-        if move[0] == "M"
-    }
+    """Return the set of board squares the active player's pawn can legally move to."""
+    if state.is_terminal():
+        return set()
+    return {(move[1], move[2]) for move in state.pawn_moves_for()}
 
 
 def draw_squares(

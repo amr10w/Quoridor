@@ -24,6 +24,7 @@ class GreedyPlayer:
         self._rng = random.Random(seed)
 
     def choose_move(self, state: GameState) -> Move:
+        """Return a legal pawn move minimizing BFS distance to the goal row."""
         if state.is_terminal():
             raise ValueError("cannot choose a move in a terminal state")
 

@@ -7,6 +7,8 @@ Color = Tuple[int, int, int]
 
 @dataclass(frozen=True)
 class Theme:
+    """Immutable color palette, layout dimensions, and typography tokens for the UI."""
+
     background: Color = (13, 18, 28)
     surface: Color = (20, 27, 40)
     surface_hover: Color = (29, 39, 58)

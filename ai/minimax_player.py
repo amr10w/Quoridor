@@ -37,6 +37,7 @@ class MinimaxPlayer:
         self.nodes_searched: int = 0
 
     def choose_move(self, state: GameState) -> Move:
+        """Search to `self.depth` with plain Minimax and return the highest-scoring move."""
         if state.is_terminal():
             raise ValueError("cannot choose a move in a terminal state")
 

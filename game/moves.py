@@ -17,10 +17,12 @@ Move = Union[PawnMove, WallMove]
 
 
 def move_pawn(row: int, col: int) -> PawnMove:
+    """Create a pawn-move tuple targeting board square `(row, col)`."""
     return ("M", row, col)
 
 
 def place_wall(row: int, col: int, orientation: Orientation) -> WallMove:
+    """Create a wall-placement tuple anchored at `(row, col)` with orientation `'H'` or `'V'`."""
     return ("W", row, col, orientation)
 
 
@@ -29,6 +31,7 @@ def _is_int(value: object) -> bool:
 
 
 def is_pawn_move(move: object) -> bool:
+    """Return True if `move` is a well-formed `('M', row, col)` pawn move tuple."""
     return (
         isinstance(move, tuple)
         and len(move) == 3
@@ -39,6 +42,7 @@ def is_pawn_move(move: object) -> bool:
 
 
 def is_wall_move(move: object) -> bool:
+    """Return True if `move` is a well-formed `('W', row, col, orientation)` wall move tuple."""
     return (
         isinstance(move, tuple)
         and len(move) == 4

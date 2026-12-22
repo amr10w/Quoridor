@@ -16,6 +16,8 @@ DEFAULT_MAX_PLIES = 200  # games longer than this are recorded as draws
 
 @dataclass(frozen=True)
 class GameResult:
+    """Outcome and timing metrics returned by `play_game`."""
+
     winner: Optional[int]               # 0, 1, or None for a draw
     reason: str                         # "goal" | "illegal_move" | "max_plies"
     plies: int                          # number of moves played (both sides)
