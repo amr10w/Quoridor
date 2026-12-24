@@ -40,10 +40,11 @@ MatchSnapshot = Tuple[GameState, Optional[WallId], Tuple[Tuple[WallId, int], ...
 
 @dataclass
 class Match:
-    """Mutable UI session state wrapping an immutable `GameState`, undo history, and metadata."""
+    """Mutable UI session state wrapping an immutable `GameState`, undo/redo history, and metadata."""
 
     state: GameState = field(default_factory=GameState)
     undo_stack: List[MatchSnapshot] = field(default_factory=list)
+    redo_stack: List[Tuple[MatchSnapshot, str]] = field(default_factory=list)
     move_history: List[str] = field(default_factory=list)
     last_wall: Optional[WallId] = None
     wall_owners: Dict[WallId, int] = field(default_factory=dict)
@@ -129,6 +130,7 @@ def apply_match_move(match: Match, move: Move) -> Tuple[bool, Optional[str]]:
     match.undo_stack.append(
         (match.state.copy(), match.last_wall, tuple(match.wall_owners.items()))
     )
+    match.redo_stack.clear()
     match.move_history.append(move_notation(player, move))
     match.state = next_state
     if is_wall_move(move):
@@ -138,12 +140,32 @@ def apply_match_move(match: Match, move: Move) -> Tuple[bool, Optional[str]]:
 
 
 def undo_match_move(match: Match) -> bool:
-    """Revert the most recent move in `match`; return False if unavailable."""
+    """Revert the most recent move in `match` and record it for redo; return False if unavailable."""
     if match.resigned_by is not None or not match.undo_stack:
         return False
+    current_snapshot: MatchSnapshot = (
+        match.state.copy(),
+        match.last_wall,
+        tuple(match.wall_owners.items()),
+    )
+    notation = match.move_history.pop()
+    match.redo_stack.append((current_snapshot, notation))
     match.state, match.last_wall, owners = match.undo_stack.pop()
     match.wall_owners = dict(owners)
-    match.move_history.pop()
+    return True
+
+
+def redo_match_move(match: Match) -> bool:
+    """Reapply the most recently undone move in `match`; return False if unavailable."""
+    if match.resigned_by is not None or not match.redo_stack:
+        return False
+    match.undo_stack.append(
+        (match.state.copy(), match.last_wall, tuple(match.wall_owners.items()))
+    )
+    snapshot, notation = match.redo_stack.pop()
+    match.state, match.last_wall, owners = snapshot
+    match.wall_owners = dict(owners)
+    match.move_history.append(notation)
     return True
 
 
@@ -328,6 +350,52 @@ def run() -> None:
                     and (event.mod & pygame.KMOD_CTRL)
                 ):
                     _copy_history()
+                elif (
+                    event.type == pygame.KEYDOWN
+                    and event.key == pygame.K_z
+                    and (event.mod & pygame.KMOD_CTRL)
+                    and not (event.mod & pygame.KMOD_SHIFT)
+                ):
+                    if (
+                        ai_future is None
+                        and not (ai_player is not None and match.state.turn == ai_turn)
+                        and undo_match_move(match)
+                    ):
+                        if (
+                            ai_player is not None
+                            and match.state.turn == ai_turn
+                            and match.undo_stack
+                        ):
+                            undo_match_move(match)
+                        error_message = None
+                        max_scroll = move_history_max_scroll(
+                            _make_sidebar(), tuple(match.move_history), theme
+                        )
+                        history_scroll = min(history_scroll, max_scroll)
+                elif (
+                    event.type == pygame.KEYDOWN
+                    and (
+                        event.key == pygame.K_y
+                        or (event.key == pygame.K_z and (event.mod & pygame.KMOD_SHIFT))
+                    )
+                    and (event.mod & pygame.KMOD_CTRL)
+                ):
+                    if (
+                        ai_future is None
+                        and not (ai_player is not None and match.state.turn == ai_turn)
+                        and redo_match_move(match)
+                    ):
+                        if (
+                            ai_player is not None
+                            and match.state.turn == ai_turn
+                            and match.redo_stack
+                        ):
+                            redo_match_move(match)
+                        error_message = None
+                        max_scroll = move_history_max_scroll(
+                            _make_sidebar(), tuple(match.move_history), theme
+                        )
+                        history_scroll = min(history_scroll, max_scroll)
                 elif (
                     event.type == pygame.MOUSEBUTTONDOWN
                     and event.button == pygame.BUTTON_RIGHT
