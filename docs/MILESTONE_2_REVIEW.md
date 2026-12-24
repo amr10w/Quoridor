@@ -23,4 +23,4 @@
 | Bonus: Move-stack Undo/Redo (`GameHistory` + `Ctrl+Z`/`Ctrl+Y`) | Demo-able | `tests/test_undo_redo.py` |
 
 ## Fix Applied During Milestone 2 Review
-- Cached `distance_to_goal_map(walls, goal_row)` with `@lru_cache(maxsize=4096)` in `ai/search_helpers.py`, cutting Medium AI (depth 3) opening move latency from **15.90s → 9.40s** and allowing Hard AI to reach **depth 4** within its 2.0s budget with zero behavioral change.
+- Cached `distance_to_goal_map(walls, goal_row)` with `@lru_cache(maxsize=4096)` in `ai/algorithms/search_helpers.py`, cutting Medium AI (depth 3) opening move latency from **15.90s → 9.40s** and allowing Hard AI to reach **depth 4** within its 2.0s budget with zero behavioral change.

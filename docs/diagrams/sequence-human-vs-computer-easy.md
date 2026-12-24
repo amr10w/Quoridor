@@ -2,7 +2,7 @@
 
 > **Note:** these diagrams are a design draft. They can change if the person responsible for a component changes its design. Owners: GUI and controller flow: Omar. Game rules (`GameState`, path rule): Amr. AI algorithms (Easy, Medium, Hard): Hamza. Evaluation function: Ammar. If you change a flow, update the diagram in the same pull request.
 
-Main owner of the AI part of this flow: Hamza (`GreedyPlayer` / `RandomPlayer`).
+Main owner of the AI part of this flow: Hamza (`EasyPlayer` — `greedy` / `random`).
 The GUI side belongs to Omar.
 
 Easy = either a random legal move, or a greedy move that follows the shortest path to the goal.
@@ -16,7 +16,7 @@ actor H as Human
 participant V as BoardView
 participant C as GameController
 participant S as GameState
-participant A as GreedyPlayer
+participant A as EasyPlayer
 participant P as Pathfinding
 H->>V: click square or wall slot
 V->>C: on_click(pos)

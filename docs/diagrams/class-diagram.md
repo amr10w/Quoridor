@@ -11,15 +11,17 @@ class Player {
   +name str
   +choose_move(state) Move
 }
-class RandomPlayer
-class GreedyPlayer
-class MinimaxPlayer {
+class EasyPlayer {
+  +strategy str
+}
+class MediumPlayer {
   +depth int
 }
-class AlphaBetaPlayer {
+class HardPlayer {
   +time_limit float
   +nodes_searched int
   +use_pruning bool
+  +use_tt bool
 }
 class Evaluator {
   +weights dict
@@ -72,14 +74,13 @@ class Arena {
   +play_match(a, b) Result
   +run_tournament(n) CSV
 }
-Player <|.. RandomPlayer
-Player <|.. GreedyPlayer
-Player <|.. MinimaxPlayer
-Player <|.. AlphaBetaPlayer
-MinimaxPlayer --> Evaluator : scores with
-AlphaBetaPlayer --> Evaluator : scores with
+Player <|.. EasyPlayer
+Player <|.. MediumPlayer
+Player <|.. HardPlayer
+MediumPlayer --> Evaluator : scores with
+HardPlayer --> Evaluator : scores with
 Evaluator ..> Pathfinding : uses
-GreedyPlayer ..> Pathfinding : uses
+EasyPlayer ..> Pathfinding : uses
 GameState ..> Pathfinding : path rule
 PlayerRegistry ..> Player : creates
 GameController --> GameState : owns
@@ -92,5 +93,5 @@ Arena --> Player : plays
 Arena --> GameState : simulates
 ```
 
-Implemented now: `Player`, `RandomPlayer`, `PlayerRegistry`, `GameState`, `Pathfinding`, `Theme`.
+Implemented now: `Player`, `EasyPlayer` (`greedy`/`random`), `MediumPlayer`, `HardPlayer`, `PlayerRegistry`, `GameState`, `Pathfinding`, `Theme`.
 The rest are planned and tracked in the GitHub issues.
