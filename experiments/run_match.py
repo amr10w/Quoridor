@@ -212,6 +212,7 @@ def run_match(
             if pool is not None:
                 pool.close()
                 pool.join()
+                pool = None
         finally:
             if pool is not None:
                 pool.terminate()
