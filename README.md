@@ -11,7 +11,8 @@ Two-player **Quoridor** implemented in Python and Pygame with classical adversar
 ### Main Menu
 Choose **Human vs Human** or **Human vs Computer** (**Easy**, **Medium**, **Hard**) and toggle whether the computer moves first:
 
-![Quoridor Main Menu](docs/screenshots/main_menu.png)
+<img width="1070" height="772" alt="image" src="https://github.com/user-attachments/assets/d4eb62e8-db11-44ec-a453-ef5ab6400f2a" />
+
 
 ### Gameplay & Legal Wall Preview
 Highlighted legal pawn moves, colored wall ownership, live green wall preview (rotatable with `R` or Right-click), scrollable/copyable move history, and sidebar controls (Undo, Resign, Restart, Leave, Save, Load):
@@ -22,7 +23,8 @@ Highlighted legal pawn moves, colored wall ownership, live green wall preview (r
 ### Illegal Wall Prevention & Live Error Feedback
 Invalid placements (overlap, crossing, out-of-walls, or violating the BFS path-existence rule) preview in red and display the exact rejection reason in **Match Status**:
 
-![Illegal Wall Prevention](docs/screenshots/gameplay_illegal_wall.png)
+<img width="1070" height="772" alt="image" src="https://github.com/user-attachments/assets/61a96fff-745d-449c-9367-b5ea2f0f280e" />
+
 
 ## Features
 - **Pure Game Engine (`game/`)**: Immutable `GameState` with zero GUI/AI dependencies implementing the full Quoridor ruleset (9×9 board, 10 walls per player, orthogonal moves, straight jumps, diagonal side-jumps, wall placement geometry, fast flat-array BFS/DFS path-existence check, and win detection).
