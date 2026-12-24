@@ -29,8 +29,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from ai.alphabeta_player import AlphaBetaPlayer
-from ai.greedy_player import GreedyPlayer
+from ai.players.easy import EasyPlayer
+from ai.players.hard import HardPlayer
 from game import GameState
 
 RESULTS_DIR = os.path.join(os.path.dirname(__file__), "results")
@@ -47,7 +47,7 @@ FIELDS = [
 ]
 
 
-def _pick_realistic_move(state: GameState, rng: random.Random, greedy: GreedyPlayer):
+def _pick_realistic_move(state: GameState, rng: random.Random, greedy: EasyPlayer):
     """Mix greedy pawn advances with occasional random legal walls to produce realistic boards."""
     moves = state.legal_moves()
     wall_moves = [m for m in moves if m[0] == "W"]
@@ -61,7 +61,7 @@ def _pick_realistic_move(state: GameState, rng: random.Random, greedy: GreedyPla
 def generate_positions(count: int = 24, seed: int = 2026) -> List[Tuple[int, str, int, GameState]]:
     """Build `count` deterministic, non-terminal positions across Opening, Mid-game, and Late-game."""
     rng = random.Random(seed)
-    greedy = GreedyPlayer(seed=seed)
+    greedy = EasyPlayer(strategy="greedy", seed=seed)
 
     # Split target count evenly into 3 game phases.
     per_phase = count // 3
@@ -113,9 +113,9 @@ def _measure_position(task: Dict) -> Dict:
     state: GameState = task["state"]
     depth: int = task["depth"]
 
-    no_ab = AlphaBetaPlayer(time_limit=None, max_depth=depth, use_pruning=False, use_tt=False)
-    ab = AlphaBetaPlayer(time_limit=None, max_depth=depth, use_pruning=True, use_tt=False)
-    ab_tt = AlphaBetaPlayer(
+    no_ab = HardPlayer(time_limit=None, max_depth=depth, use_pruning=False, use_tt=False)
+    ab = HardPlayer(time_limit=None, max_depth=depth, use_pruning=True, use_tt=False)
+    ab_tt = HardPlayer(
         time_limit=None, max_depth=depth, use_pruning=True, use_tt=True, clear_tt_per_move=True
     )
 
