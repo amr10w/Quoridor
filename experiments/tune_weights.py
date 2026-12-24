@@ -262,10 +262,10 @@ def main(argv=None) -> int:
 
     if tasks:
         f, writer = _open_writer(args.out)
+        pool = None
         try:
             if args.workers <= 1:
                 results = map(_play_one, tasks)
-                pool = None
             else:
                 pool = Pool(args.workers)
                 results = pool.imap_unordered(_play_one, tasks)
@@ -277,10 +277,17 @@ def main(argv=None) -> int:
                     f"(open={row['opening_idx']}, p0={row['p0_key']}): "
                     f"{row['winner']} ({row['end_reason']}, {row['plies']} plies)"
                 )
-            if pool:
+            if pool is not None:
                 pool.close()
                 pool.join()
+                pool = None
+        except KeyboardInterrupt:
+            print("\ninterrupted - rerun the same command to resume")
+            return 130
         finally:
+            if pool is not None:
+                pool.terminate()
+                pool.join()
             f.close()
 
     print_summary(args.out)
