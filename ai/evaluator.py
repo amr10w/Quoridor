@@ -15,7 +15,7 @@ from typing import Dict, Optional
 from game import GameState
 from game.constants import BOARD_SIZE, GOAL_ROWS
 
-from .search_helpers import distance_to_goal_map, pawn_moves_for
+from .algorithms.search_helpers import distance_to_goal_map, pawn_moves_for
 
 WIN_SCORE = 10_000.0
 LOSS_SCORE = -10_000.0

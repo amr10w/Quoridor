@@ -1,7 +1,7 @@
 """Search helpers: fast BFS distance maps, shortest paths, wall pruning, move ordering.
 
 All helpers operate purely on the `game/` contract without modifying `game/`.
-Used by GreedyPlayer, MinimaxPlayer, AlphaBetaPlayer, and Evaluator.
+Used by EasyPlayer, MediumPlayer, HardPlayer, and Evaluator.
 """
 from collections import deque
 from functools import lru_cache
