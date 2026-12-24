@@ -4,7 +4,8 @@ All helpers operate purely on the `game/` contract without modifying `game/`.
 Used by GreedyPlayer, MinimaxPlayer, AlphaBetaPlayer, and Evaluator.
 """
 from collections import deque
-from typing import List, Optional, Set, Tuple
+from functools import lru_cache
+from typing import List, Optional, Sequence, Set, Tuple
 
 from game import GameState, Move, place_wall
 from game.constants import BOARD_SIZE, GOAL_ROWS, WALL_GRID
@@ -21,12 +22,14 @@ def _canonical_edge(r1: int, c1: int, r2: int, c2: int) -> Edge:
     return (r2, c2, r1, c1)
 
 
-def distance_to_goal_map(walls: Walls, goal_row: int) -> List[int]:
+@lru_cache(maxsize=4096)
+def distance_to_goal_map(walls: Walls, goal_row: int) -> Tuple[int, ...]:
     """Compute shortest-path distance from every board square to `goal_row`.
 
-    Returns a flat list of length `BOARD_SIZE * BOARD_SIZE` indexed by `r * 9 + c`.
+    Returns a flat tuple of length `BOARD_SIZE * BOARD_SIZE` indexed by `r * 9 + c`.
     Unreachable squares keep value `INF_DIST`. Uses a single multi-source BFS
-    from `goal_row` because wall edges are undirected.
+    from `goal_row` because wall edges are undirected, and caches by immutable
+    `(walls, goal_row)` so repeated evaluations across pawn moves are O(1).
     """
     size = BOARD_SIZE
     dist = [INF_DIST] * (size * size)
@@ -61,14 +64,14 @@ def distance_to_goal_map(walls: Walls, goal_row: int) -> List[int]:
                 dist[idx] = nd
                 queue.append((r, c + 1, nd))
 
-    return dist
+    return tuple(dist)
 
 
 def shortest_path_squares(
     walls: Walls,
     start: Square,
     goal_row: int,
-    dist_map: Optional[List[int]] = None,
+    dist_map: Optional[Sequence[int]] = None,
 ) -> List[Square]:
     """Return one shortest path of squares from `start` to `goal_row`.
 
