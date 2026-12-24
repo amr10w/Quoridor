@@ -16,7 +16,8 @@ Choose **Human vs Human** or **Human vs Computer** (**Easy**, **Medium**, **Hard
 ### Gameplay & Legal Wall Preview
 Highlighted legal pawn moves, colored wall ownership, live green wall preview (rotatable with `R` or Right-click), scrollable/copyable move history, and sidebar controls (Undo, Resign, Restart, Leave, Save, Load):
 
-![Gameplay and Legal Wall Preview](docs/screenshots/gameplay_wall_preview.png)
+<img width="1070" height="772" alt="image" src="https://github.com/user-attachments/assets/6fc1e7e2-0173-459a-99b5-2ea71a1e7f75" />
+
 
 ### Illegal Wall Prevention & Live Error Feedback
 Invalid placements (overlap, crossing, out-of-walls, or violating the BFS path-existence rule) preview in red and display the exact rejection reason in **Match Status**:
