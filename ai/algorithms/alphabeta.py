@@ -1,12 +1,15 @@
-"""Hard AI: Alpha-Beta with iterative deepening, 2 s deadline, and optional Zobrist TT."""
+"""Negamax Alpha-Beta search with iterative deepening, deadline, and optional Zobrist TT.
+
+This module contains only the search algorithm and must not import from
+`ai.players` or `ai.registry`.
+"""
 import math
 import time
-from typing import Optional
+from typing import List, NamedTuple, Optional, Tuple
 
 from game import GameState, Move
 
-from .evaluator import Evaluator, WIN_SCORE
-from .registry import register
+from ..evaluator import Evaluator, WIN_SCORE
 from .search_helpers import ordered_moves
 from .transposition import EXACT, LOWERBOUND, UPPERBOUND, TranspositionTable, ZobristHasher
 
@@ -15,65 +18,56 @@ class _SearchTimeout(Exception):
     """Raised internally when the iterative-deepening deadline is reached."""
 
 
-@register("hard")
-@register("alphabeta")
-class AlphaBetaPlayer:
-    """Negamax Alpha-Beta player with iterative deepening and strict time limit.
+class AlphaBetaResult(NamedTuple):
+    """Summary returned by an iterative-deepening Alpha-Beta search."""
 
-    Supports:
-      - `use_pruning`: toggle alpha-beta cutoffs on/off for ablation experiments.
-      - `use_tt`: toggle the bonus Zobrist transposition table on/off.
-      - `max_depth`: optional depth cap for fixed-depth comparison experiments.
-      - `time_limit`: wall-clock deadline in seconds (default 2.0; None disables).
-      - `nodes_searched`: total nodes visited during the last `choose_move`.
-      - `last_depth`: deepest fully completed iteration in the last `choose_move`.
+    best_move: Move
+    score: float
+    depth: int
+    nodes_searched: int
+
+
+class AlphaBetaSearch:
+    """Reusable Negamax Alpha-Beta search engine.
+
+    Always keeps the move from the last *fully completed* depth when the
+    wall-clock deadline expires (never returns a partial iteration).
     """
-
-    name = "Hard (Alpha-Beta)"
 
     def __init__(
         self,
+        evaluator: Evaluator,
+        *,
         time_limit: Optional[float] = 2.0,
         max_depth: Optional[int] = None,
-        evaluator: Optional[Evaluator] = None,
         use_pruning: bool = True,
         use_tt: bool = False,
         use_move_ordering: bool = True,
         use_wall_pruning: bool = True,
         wall_radius: int = 1,
-        tt_max_size: int = 200_000,
-        clear_tt_per_move: bool = False,
+        hasher: Optional[ZobristHasher] = None,
+        tt: Optional[TranspositionTable] = None,
     ):
-        if time_limit is not None and time_limit <= 0:
-            raise ValueError("time_limit must be positive or None")
-        if max_depth is not None and max_depth < 1:
-            raise ValueError("max_depth must be at least 1 or None")
-
+        self.evaluator = evaluator
         self.time_limit = time_limit
         self.max_depth = max_depth
-        self.evaluator = evaluator if evaluator is not None else Evaluator()
         self.use_pruning = use_pruning
         self.use_tt = use_tt
         self.use_move_ordering = use_move_ordering
         self.use_wall_pruning = use_wall_pruning
         self.wall_radius = wall_radius
-        self.clear_tt_per_move = clear_tt_per_move
-
-        self.hasher = ZobristHasher()
-        self.tt: Optional[TranspositionTable] = (
-            TranspositionTable(max_size=tt_max_size) if use_tt else None
-        )
+        self.hasher = hasher if hasher is not None else ZobristHasher()
+        self.tt = tt
 
         self.nodes_searched: int = 0
-        self.last_depth: int = 0
         self._deadline: Optional[float] = None
 
     def _check_time(self) -> None:
         if self._deadline is not None and time.perf_counter() >= self._deadline:
             raise _SearchTimeout
 
-    def choose_move(self, state: GameState) -> Move:
-        """Run iterative-deepening Negamax Alpha-Beta within `time_limit` and return the best move."""
+    def search(self, state: GameState) -> AlphaBetaResult:
+        """Run iterative-deepening search within `self.time_limit`."""
         if state.is_terminal():
             raise ValueError("cannot choose a move in a terminal state")
 
@@ -86,15 +80,7 @@ class AlphaBetaPlayer:
             self._deadline = start_time + max(0.0, self.time_limit - safety)
 
         self.nodes_searched = 0
-        self.last_depth = 0
-
-        if self.use_tt:
-            if self.tt is None:
-                self.tt = TranspositionTable()
-            if self.clear_tt_per_move:
-                self.tt.clear()
-            else:
-                self.tt.reset_stats()
+        last_depth = 0
 
         root_moves = ordered_moves(
             state,
@@ -107,15 +93,14 @@ class AlphaBetaPlayer:
 
         # Always have a legal fallback even if time_limit is nearly zero.
         best_move: Move = root_moves[0]
+        best_score: float = -math.inf
         if len(root_moves) == 1:
-            self.last_depth = 1
-            return best_move
+            return AlphaBetaResult(best_move, best_score, 1, self.nodes_searched)
 
         # Immediate winning pawn move: return right away.
         for move in root_moves:
             if state.apply(move, validate=False).winner() == state.turn:
-                self.last_depth = 1
-                return move
+                return AlphaBetaResult(move, WIN_SCORE, 1, self.nodes_searched)
 
         root_hash = self.hasher.hash_state(state) if self.use_tt else 0
         depth = 1
@@ -129,9 +114,10 @@ class AlphaBetaPlayer:
                     root_moves.remove(best_move)
                     root_moves.insert(0, best_move)
 
-                iter_move, iter_score = self._search_root(state, root_moves, depth, root_hash)
+                iter_move, iter_score = self.search_root(state, root_moves, depth, root_hash)
                 best_move = iter_move
-                self.last_depth = depth
+                best_score = iter_score
+                last_depth = depth
 
                 # Stop early once a forced win is found at the completed depth.
                 if iter_score >= WIN_SCORE - 100:
@@ -141,15 +127,16 @@ class AlphaBetaPlayer:
 
             depth += 1
 
-        return best_move
+        return AlphaBetaResult(best_move, best_score, last_depth, self.nodes_searched)
 
-    def _search_root(
+    def search_root(
         self,
         state: GameState,
-        moves: list[Move],
+        moves: List[Move],
         depth: int,
         root_hash: int,
-    ) -> tuple[Move, float]:
+    ) -> Tuple[Move, float]:
+        """Search all candidate root `moves` to `depth` and return `(best_move, best_score)`."""
         alpha = -math.inf
         beta = math.inf
         best_move = moves[0]
@@ -161,7 +148,7 @@ class AlphaBetaPlayer:
             child_hash = (
                 self.hasher.update(root_hash, state, move) if self.use_tt else 0
             )
-            score = -self._negamax(child, depth - 1, -beta, -alpha, child_hash)
+            score = -self.negamax(child, depth - 1, -beta, -alpha, child_hash)
             if score > best_score:
                 best_score = score
                 best_move = move
@@ -173,7 +160,7 @@ class AlphaBetaPlayer:
 
         return best_move, best_score
 
-    def _negamax(
+    def negamax(
         self,
         state: GameState,
         depth: int,
@@ -181,6 +168,7 @@ class AlphaBetaPlayer:
         beta: float,
         zobrist_hash: int,
     ) -> float:
+        """Evaluate `state` from `state.turn`'s perspective using Negamax Alpha-Beta."""
         self.nodes_searched += 1
         if (self.nodes_searched & 31) == 0:
             self._check_time()
@@ -218,7 +206,7 @@ class AlphaBetaPlayer:
             child_hash = (
                 self.hasher.update(zobrist_hash, state, move) if self.use_tt else 0
             )
-            score = -self._negamax(child, depth - 1, -beta, -alpha, child_hash)
+            score = -self.negamax(child, depth - 1, -beta, -alpha, child_hash)
             if score > best_score:
                 best_score = score
                 best_move = move
