@@ -544,7 +544,8 @@ def draw_sidebar(
     control_lines = (
         "Click a highlighted square to move",
         "Click a groove to place a wall",
-        "Right-click or R to rotate wall",
+        "Right-click or R: rotate wall",
+        "Ctrl+Z: Undo | Ctrl+Y: Redo | Ctrl+C: Copy history",
     )
     controls_padding = theme.sidebar_controls_padding
     controls_y = layout.controls[1] + controls_padding
