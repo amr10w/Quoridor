@@ -16,4 +16,6 @@ class RandomPlayer:
 
     def choose_move(self, state: GameState) -> Move:
         """Return a uniformly random legal move for `state.turn`."""
+        if state.is_terminal():
+            raise ValueError("cannot choose a move in a terminal state")
         return self._rng.choice(state.legal_moves())
