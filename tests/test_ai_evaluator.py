@@ -166,13 +166,13 @@ def test_terminal_score_overrides_heuristic_features():
 
 
 def test_changing_single_weight_changes_ai_chosen_move():
-    from ai.alphabeta_player import AlphaBetaPlayer
+    from ai.players.hard import HardPlayer
 
     walls = frozenset({("V", 6, 3), ("V", 6, 5)})
     s = GameState(pawns=((5, 0), (6, 4)), walls=walls, walls_left=(5, 5), turn=0)
 
-    ai_default = AlphaBetaPlayer(time_limit=None, max_depth=3, evaluator=Evaluator())
-    ai_conserve = AlphaBetaPlayer(time_limit=None, max_depth=3, evaluator=Evaluator({"wall_diff": 12.0}))
+    ai_default = HardPlayer(time_limit=None, max_depth=3, evaluator=Evaluator())
+    ai_conserve = HardPlayer(time_limit=None, max_depth=3, evaluator=Evaluator({"wall_diff": 12.0}))
 
     assert ai_default.choose_move(s) == place_wall(6, 4, "H")
     assert ai_conserve.choose_move(s) == move_pawn(4, 0)

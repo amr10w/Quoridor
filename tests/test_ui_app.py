@@ -170,7 +170,7 @@ def test_headless_app_routes_hvc_move_through_ai_worker(monkeypatch):
 
     app.run()
 
-    assert worker.submissions == [("Greedy", 1)]
+    assert worker.submissions == [("Easy", 1)]
 
 
 def test_headless_app_supports_computer_moving_first(monkeypatch):
@@ -220,8 +220,8 @@ def test_headless_app_supports_computer_moving_first(monkeypatch):
     app.run()
 
     assert worker.submissions == [
-        ("Greedy", 0, ((8, 4), (0, 4))),
-        ("Greedy", 0, ((7, 4), (1, 4))),
+        ("Easy", 0, ((8, 4), (0, 4))),
+        ("Easy", 0, ((7, 4), (1, 4))),
     ]
 
 
