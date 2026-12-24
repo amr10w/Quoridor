@@ -92,3 +92,11 @@ def test_player_factory_and_random_player_is_legal():
 def test_unknown_player_raises():
     with pytest.raises(ValueError):
         create_player("nope")
+
+
+def test_all_registered_players_reject_terminal_state():
+    terminal = GameState(pawns=((0, 4), (4, 4)), turn=1)
+    for key in available_players():
+        player = create_player(key)
+        with pytest.raises(ValueError):
+            player.choose_move(terminal)

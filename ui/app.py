@@ -201,7 +201,7 @@ def run() -> None:
     try:
         pygame.init()
         screen = pygame.display.set_mode(game_window_size(theme))
-        pygame.display.set_caption("Quoridor — Human vs Human")
+        pygame.display.set_caption("Quoridor")
         clock = pygame.time.Clock()
         match = Match()
         orientation: Orientation = "H"
@@ -278,6 +278,7 @@ def run() -> None:
                             history_scroll = 0
                             history_copied_until = 0.0
                             screen_page = "game"
+                            pygame.display.set_caption("Quoridor — Human vs Human")
                         elif action in {"hvc_easy", "hvc_medium", "hvc_hard"}:
                             level = action.removeprefix("hvc_")
                             match = Match()
@@ -291,6 +292,9 @@ def run() -> None:
                             history_scroll = 0
                             history_copied_until = 0.0
                             screen_page = "game"
+                            pygame.display.set_caption(
+                                f"Quoridor — Human vs Computer ({ai_player.name})"
+                            )
                         elif action == "quit":
                             running = False
                     continue
@@ -352,6 +356,13 @@ def run() -> None:
                     action = button_at(mouse_position, sidebar.buttons)
                     if action == "undo":
                         if ai_future is None and undo_match_move(match):
+                            # In Human vs Computer, step back past the AI's reply so control returns to the human.
+                            if (
+                                ai_player is not None
+                                and match.state.turn == ai_turn
+                                and match.undo_stack
+                            ):
+                                undo_match_move(match)
                             error_message = None
                             max_scroll = move_history_max_scroll(
                                 _make_sidebar(), tuple(match.move_history), theme
@@ -384,6 +395,7 @@ def run() -> None:
                         history_scroll = 0
                         history_copied_until = 0.0
                         screen_page = "menu"
+                        pygame.display.set_caption("Quoridor")
                         continue
                     if match.is_over:
                         continue
@@ -452,7 +464,13 @@ def run() -> None:
                 origin = _board_origin(screen.get_size(), theme)
                 sidebar = _make_sidebar()
                 preview = None
-                if hovered_target is not None and hovered_target[0] == "wall":
+                is_ai_turn = ai_player is not None and match.state.turn == ai_turn
+                if (
+                    not match.is_over
+                    and not is_ai_turn
+                    and hovered_target is not None
+                    and hovered_target[0] == "wall"
+                ):
                     preview = wall_preview_info(
                         match.state,
                         hovered_target[1],
