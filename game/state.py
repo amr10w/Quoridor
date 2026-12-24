@@ -186,6 +186,28 @@ class GameState:
             return "wall blocks a player's path"
         return None
 
+    def to_dict(self) -> dict:
+        """Serialize this state to a JSON-compatible dictionary."""
+        from .serialization import state_to_dict
+        return state_to_dict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "GameState":
+        """Reconstruct a `GameState` from a dictionary created by `to_dict()`."""
+        from .serialization import state_from_dict
+        return state_from_dict(data)
+
+    def to_json(self, *, indent: Optional[int] = 2) -> str:
+        """Serialize this state to a JSON string."""
+        from .serialization import state_to_json
+        return state_to_json(self, indent=indent)
+
+    @classmethod
+    def from_json(cls, raw: str) -> "GameState":
+        """Reconstruct a `GameState` from a JSON string created by `to_json()`."""
+        from .serialization import state_from_json
+        return state_from_json(raw)
+
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, GameState):
             return NotImplemented
