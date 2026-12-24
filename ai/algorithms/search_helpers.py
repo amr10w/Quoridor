@@ -222,7 +222,14 @@ def candidate_wall_moves(
     radius: int = 1,
     include_near_existing_walls: bool = False,
 ) -> List[Move]:
-    """Return legal wall moves pruned to those near pawns and shortest paths."""
+    """Return legal wall moves pruned to those near pawns and shortest paths.
+
+    At the default ``radius=1``, keeps:
+      1. Every legal wall that directly cuts an edge of the opponent's shortest path.
+      2. Every legal wall adjacent to our own pawn or next path square (``my_path[:2]``)
+         to preserve flanking/shield walls that protect our own path.
+    For ``radius > 1``, falls back to all anchors within ``radius`` of both paths.
+    """
     if state.walls_left[state.turn] <= 0 or state.is_terminal():
         return []
 
@@ -235,6 +242,27 @@ def candidate_wall_moves(
     if opp_path is None:
         opp_path = shortest_path_squares(walls, state.pawns[opp], GOAL_ROWS[opp])
 
+    p0_path, p1_path = (my_path, opp_path) if me == 0 else (opp_path, my_path)
+    p0_edges = path_edges(p0_path) if p0_path else None
+    p1_edges = path_edges(p1_path) if p1_path else None
+
+    if radius == 1 and not include_near_existing_walls:
+        opp_edges = p1_edges if me == 0 else p0_edges
+        opp_anchors = _wall_anchors_near_squares(set(opp_path), radius=1)
+        my_focus: Set[Square] = {state.pawns[me]}
+        my_focus.update(my_path[:2])
+        my_anchors = _wall_anchors_near_squares(my_focus, radius=1)
+
+        result: List[Move] = []
+        for r, c in opp_anchors | my_anchors:
+            in_my = (r, c) in my_anchors
+            in_opp = (r, c) in opp_anchors
+            for orientation in ("H", "V"):
+                if in_my or (in_opp and opp_edges and wall_cuts_edges(orientation, r, c, opp_edges)):
+                    if wall_is_legal_fast(state, orientation, r, c, p0_edges, p1_edges):
+                        result.append(place_wall(r, c, orientation))
+        return result
+
     focus_squares: Set[Square] = {state.pawns[me], state.pawns[opp]}
     focus_squares.update(my_path)
     focus_squares.update(opp_path)
@@ -243,11 +271,7 @@ def candidate_wall_moves(
     if include_near_existing_walls and walls:
         anchors.update(_wall_anchors_near_walls(walls))
 
-    p0_path, p1_path = (my_path, opp_path) if me == 0 else (opp_path, my_path)
-    p0_edges = path_edges(p0_path) if p0_path else None
-    p1_edges = path_edges(p1_path) if p1_path else None
-
-    result: List[Move] = []
+    result = []
     for r, c in anchors:
         for orientation in ("H", "V"):
             if wall_is_legal_fast(state, orientation, r, c, p0_edges, p1_edges):

@@ -5,6 +5,7 @@ Formula (from the perspective of `player`):
           + w2 * (my_walls - opp_walls)
           + w3 * mobility
           + w4 * post_jump_distance
+          + w5 * tempo
 
 Terminal positions return `WIN_SCORE` or `LOSS_SCORE`.
 All features are antisymmetric so `evaluate(state, 0) == -evaluate(state, 1)`,
@@ -25,6 +26,7 @@ DEFAULT_WEIGHTS: Dict[str, float] = {
     "wall_diff": 8.0,            # w2: (my_walls - opp_walls) - tuned to avoid early wall burn
     "mobility": 0.5,             # w3: (my_legal_pawn_moves - opp_legal_pawn_moves)
     "post_jump_distance": 1.2,   # w4: (opp_post_jump_dist - my_post_jump_dist)
+    "tempo": 5.0,                # w5: +1 if player to move else -1 (1.0-step swing on turn flip)
 }
 
 
@@ -74,6 +76,7 @@ class Evaluator:
             "wall_diff": float(state.walls_left[player] - state.walls_left[opp]),
             "mobility": float(len(my_pawn_moves) - len(opp_pawn_moves)),
             "post_jump_distance": float(opp_post_jump - my_post_jump),
+            "tempo": 1.0 if state.turn == player else -1.0,
         }
 
     def evaluate(self, state: GameState, player: int) -> float:
@@ -89,4 +92,5 @@ class Evaluator:
             + w["wall_diff"] * feats["wall_diff"]
             + w["mobility"] * feats["mobility"]
             + w["post_jump_distance"] * feats["post_jump_distance"]
+            + w["tempo"] * feats["tempo"]
         )
