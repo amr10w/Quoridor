@@ -517,7 +517,7 @@ def test_headless_app_hvc_undo_redo_steps_across_ai_turn(monkeypatch):
 
     app.run()
 
-    assert captions == ["Quoridor", "Quoridor — Human vs Computer (Greedy)"]
+    assert captions == ["Quoridor", "Quoridor — Human vs Computer (Easy)"]
     # Frame 1: human moved (7,4) and AI immediately replied (1,4) -> back to human turn 0.
     assert states[1] == (((7, 4), (1, 4)), 0)
     # Frame 2: Ctrl+Z undoes BOTH AI reply and human move -> back to start, human turn 0.
