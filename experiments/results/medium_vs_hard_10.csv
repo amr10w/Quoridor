@@ -1,0 +1,11 @@
+pairing,game_idx,a_key,b_key,p0_key,p1_key,winner,winner_key,end_reason,plies,p0_max_s,p0_avg_s,p1_max_s,p1_avg_s,timestamp
+medium_vs_hard,3,medium,hard,hard,medium,b,hard,goal,49,2.0057,1.7522,3.2264,0.8164,2026-12-25T14:06:43
+medium_vs_hard,7,medium,hard,hard,medium,b,hard,goal,69,1.9877,1.6497,3.3104,0.6076,2026-12-25T14:06:58
+medium_vs_hard,6,medium,hard,medium,hard,b,hard,goal,80,4.1939,0.5316,2.0130,1.6106,2026-12-25T14:07:05
+medium_vs_hard,2,medium,hard,medium,hard,a,medium,goal,67,4.0906,0.6828,1.9958,1.9838,2026-12-25T14:07:08
+medium_vs_hard,0,medium,hard,medium,hard,b,hard,goal,78,4.1645,0.7219,2.0025,1.5861,2026-12-25T14:07:10
+medium_vs_hard,1,medium,hard,hard,medium,a,medium,goal,76,1.9937,1.9303,3.3469,0.4914,2026-12-25T14:07:12
+medium_vs_hard,5,medium,hard,hard,medium,a,medium,goal,90,1.9915,1.9822,3.2313,0.4136,2026-12-25T14:07:28
+medium_vs_hard,4,medium,hard,medium,hard,a,medium,goal,75,4.3309,0.9716,2.0027,1.9830,2026-12-25T14:07:30
+medium_vs_hard,8,medium,hard,medium,hard,b,hard,goal,72,3.8980,0.5683,1.9895,1.7488,2026-12-25T14:08:06
+medium_vs_hard,9,medium,hard,hard,medium,a,medium,goal,76,1.9902,1.9822,3.4987,0.4128,2026-12-25T14:08:29
