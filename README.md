@@ -35,7 +35,7 @@ Invalid placements (overlap, crossing, out-of-walls, or violating the BFS path-e
   - **Baseline (`random`)**: Uniformly random legal-move baseline for reproducible benchmarking.
 - **Pygame GUI (`ui/`)**: Main menu with difficulty selector and first-mover toggle, legal move highlights, live green/red wall preview & rotation, sidebar HUD (turn, walls left, error/success notices, scrollable & copyable move history), and a non-blocking `ThreadPoolExecutor` AI worker thread.
 - **Bonus Features**:
-  - **64-bit Zobrist Transposition Table (`ai/transposition.py`)**: Incremental O(1) Zobrist hashing with depth-preferred replacement (`EXACT` / `LOWERBOUND` / `UPPERBOUND`).
+  - **64-bit Zobrist Transposition Table (`ai/algorithms/transposition.py`)**: Incremental O(1) Zobrist hashing with depth-preferred replacement (`EXACT` / `LOWERBOUND` / `UPPERBOUND`).
   - **JSON Save & Load (`game/serialization.py` + GUI)**: Versioned (`version: 1`) deterministic JSON persistence with strict validation, accessible via **Save / Load** sidebar buttons or `Ctrl+S` / `Ctrl+L`.
   - **Move-Stack Undo & Redo (`game/history.py` + GUI)**: O(1) immutable-snapshot undo/redo via the **Undo** button or `Ctrl+Z` / `Ctrl+Y`, with smart 2-ply rollback in Human vs Computer mode.
 

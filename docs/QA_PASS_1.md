@@ -20,7 +20,7 @@ All 5 defects identified during Milestone 1 triage (`#16`, PR `#50`) were resolv
 1. HvC Undo stepping back 1 ply into AI turn (fixed: steps back past AI reply).
 2. Wall hover preview drawn during AI turn or after resignation (fixed).
 3. Window caption not updating for Menu / HvH / HvC (fixed).
-4. `RandomPlayer.choose_move()` raising `IndexError` instead of `ValueError` on terminal states (fixed).
+4. `EasyPlayer(strategy="random").choose_move()` raising `IndexError` instead of `ValueError` on terminal states (fixed).
 5. `multiprocessing.Pool` cleanup on `KeyboardInterrupt` in `experiments/run_tornament.py` (fixed).
 
 ## Open Items for QA Pass 2 (`#32`)

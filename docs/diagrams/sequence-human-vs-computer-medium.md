@@ -2,7 +2,7 @@
 
 > **Note:** these diagrams are a design draft. They can change if the person responsible for a component changes its design. Owners: GUI and controller flow: Omar. Game rules (`GameState`, path rule): Amr. AI algorithms (Easy, Medium, Hard): Hamza. Evaluation function: Ammar. If you change a flow, update the diagram in the same pull request.
 
-Main owner of the AI part of this flow: Hamza (`MinimaxPlayer`). The evaluation
+Main owner of the AI part of this flow: Hamza (`MediumPlayer`). The evaluation
 function belongs to Ammar. The GUI side belongs to Omar.
 
 Medium = minimax with a fixed search depth (at least 3), no time limit and no alpha-beta pruning.
@@ -14,7 +14,7 @@ actor H as Human
 participant V as BoardView
 participant C as GameController
 participant S as GameState
-participant A as MinimaxPlayer (thread)
+participant A as MediumPlayer (thread)
 participant E as Evaluator
 participant P as Pathfinding
 H->>V: click square or wall slot

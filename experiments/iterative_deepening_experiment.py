@@ -28,7 +28,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from ai.alphabeta_player import AlphaBetaPlayer
+from ai.players.hard import HardPlayer
 from game import GameState
 
 from .pruning_experiment import generate_positions
@@ -54,8 +54,8 @@ def _measure_position(task: Dict) -> Dict:
     state: GameState = task["state"]
     time_limit: float = task["time_limit"]
 
-    ab = AlphaBetaPlayer(time_limit=time_limit, use_pruning=True, use_tt=False)
-    ab_tt = AlphaBetaPlayer(
+    ab = HardPlayer(time_limit=time_limit, use_pruning=True, use_tt=False)
+    ab_tt = HardPlayer(
         time_limit=time_limit,
         use_pruning=True,
         use_tt=True,

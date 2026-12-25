@@ -1,7 +1,7 @@
 """Self-play weight tuning and weight-change decision check (ticket #22).
 
 Runs small side-alternating self-play matches between candidate Evaluator
-weight presets from seeded opening positions using AlphaBetaPlayer, writes
+weight presets from seeded opening positions using HardPlayer, writes
 resumable CSV results to `experiments/results/weight_tuning.csv`, and prints a
 summary table. Also records/verifies the concrete weight-change decision
 example where modifying a single weight changes the AI's chosen move.
@@ -21,9 +21,9 @@ from datetime import datetime
 from multiprocessing import Pool
 from typing import Dict, List, Set, Tuple
 
-from ai.alphabeta_player import AlphaBetaPlayer
+from ai.algorithms.search_helpers import pawn_moves_for
 from ai.evaluator import DEFAULT_WEIGHTS, Evaluator
-from ai.search_helpers import pawn_moves_for
+from ai.players.hard import HardPlayer
 from game import GameState
 
 from .arena import DEFAULT_MAX_PLIES, play_game
@@ -88,13 +88,13 @@ def _play_one(task: Dict) -> Dict:
     cand_is_p0 = (game_idx % 2 == 0)
 
     p0_key, p1_key = (cand_key, base_key) if cand_is_p0 else (base_key, cand_key)
-    p0 = AlphaBetaPlayer(
+    p0 = HardPlayer(
         time_limit=None,
         max_depth=task["depth"],
         evaluator=Evaluator(WEIGHT_PRESETS[p0_key]),
         use_tt=True,
     )
-    p1 = AlphaBetaPlayer(
+    p1 = HardPlayer(
         time_limit=None,
         max_depth=task["depth"],
         evaluator=Evaluator(WEIGHT_PRESETS[p1_key]),
@@ -195,8 +195,8 @@ def verify_decision_example(depth: int = 3) -> None:
     ev_default = Evaluator()  # wall_diff = 8.0
     ev_conserve = Evaluator({"wall_diff": 12.0})
 
-    ai_default = AlphaBetaPlayer(time_limit=None, max_depth=depth, evaluator=ev_default)
-    ai_conserve = AlphaBetaPlayer(time_limit=None, max_depth=depth, evaluator=ev_conserve)
+    ai_default = HardPlayer(time_limit=None, max_depth=depth, evaluator=ev_default)
+    ai_conserve = HardPlayer(time_limit=None, max_depth=depth, evaluator=ev_conserve)
 
     m_default = ai_default.choose_move(state)
     m_conserve = ai_conserve.choose_move(state)

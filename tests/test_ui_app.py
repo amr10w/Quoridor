@@ -170,7 +170,7 @@ def test_headless_app_routes_hvc_move_through_ai_worker(monkeypatch):
 
     app.run()
 
-    assert worker.submissions == [("Greedy", 1)]
+    assert worker.submissions == [("Easy", 1)]
 
 
 def test_headless_app_supports_computer_moving_first(monkeypatch):
@@ -220,8 +220,8 @@ def test_headless_app_supports_computer_moving_first(monkeypatch):
     app.run()
 
     assert worker.submissions == [
-        ("Greedy", 0, ((8, 4), (0, 4))),
-        ("Greedy", 0, ((7, 4), (1, 4))),
+        ("Easy", 0, ((8, 4), (0, 4))),
+        ("Easy", 0, ((7, 4), (1, 4))),
     ]
 
 
@@ -517,7 +517,7 @@ def test_headless_app_hvc_undo_redo_steps_across_ai_turn(monkeypatch):
 
     app.run()
 
-    assert captions == ["Quoridor", "Quoridor — Human vs Computer (Greedy)"]
+    assert captions == ["Quoridor", "Quoridor — Human vs Computer (Easy)"]
     # Frame 1: human moved (7,4) and AI immediately replied (1,4) -> back to human turn 0.
     assert states[1] == (((7, 4), (1, 4)), 0)
     # Frame 2: Ctrl+Z undoes BOTH AI reply and human move -> back to start, human turn 0.

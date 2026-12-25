@@ -24,14 +24,14 @@ Terminal states bypass the linear sum and return exact bounds:
 | `mobility` ($w_3$) | `0.5` | `len(my_pawn_moves) - len(opp_pawn_moves)` | Tie-breaker / anti-boxing |
 | `post_jump_distance` ($w_4$) | `1.2` | `opp_post_jump - my_post_jump` | Immediate jump tempo |
 
-All four features are **antisymmetric** (`evaluate(s, 0) == -evaluate(s, 1)`), allowing direct use in Negamax (`AlphaBetaPlayer`) and a side-agnostic Zobrist transposition table without sign-correction bugs.
+All four features are **antisymmetric** (`evaluate(s, 0) == -evaluate(s, 1)`), allowing direct use in Negamax (`HardPlayer`) and a side-agnostic Zobrist transposition table without sign-correction bugs.
 
 ---
 
 ## Why Each Component Is Included
 
 ### 1. Shortest-path difference: `w1 * (opp_path - my_path)`
-- **What it measures:** The difference between the opponent's BFS shortest-path distance to their goal row and the player's BFS shortest-path distance to their own goal row (`distance_to_goal_map` in [`ai/search_helpers.py`](../ai/search_helpers.py)).
+- **What it measures:** The difference between the opponent's BFS shortest-path distance to their goal row and the player's BFS shortest-path distance to their own goal row (`distance_to_goal_map` in [`ai/algorithms/search_helpers.py`](../ai/algorithms/search_helpers.py)).
 - **Why it is included:** Quoridor is fundamentally a shortest-path race. Euclidean or Manhattan row distance fails as soon as walls create detours or switchbacks; exact BFS distance captures true remaining steps around all placed walls. Using the difference (`opp_path - my_path`) rewards both advancing toward our goal and placing walls that lengthen the opponent's path.
 
 ### 2. Remaining wall difference: `w2 * (my_walls - opp_walls)`
@@ -49,7 +49,7 @@ All four features are **antisymmetric** (`evaluate(s, 0) == -evaluate(s, 1)`), a
 
 ### 5. Terminal win/loss scores: `WIN_SCORE` / `LOSS_SCORE`
 - **What it measures:** Exact terminal detection via `state.winner()` returning `+10_000.0` for a win and `-10_000.0` for a loss.
-- **Why it is included:** A winning terminal position must strictly dominate any heuristic combination of walls or mobility (e.g., reaching the goal row with 0 walls left against an opponent with 10 walls must still score as a forced win). `WIN_SCORE` (`10_000.0`) is orders of magnitude larger than the maximum possible heuristic score (~`10 * 81 + 8 * 10 + ... < 1,000`), ensuring search never prefers delaying a win to hoard walls. Inside `MinimaxPlayer` and `AlphaBetaPlayer`, remaining search `depth` is added to prefer faster wins and slower losses.
+- **Why it is included:** A winning terminal position must strictly dominate any heuristic combination of walls or mobility (e.g., reaching the goal row with 0 walls left against an opponent with 10 walls must still score as a forced win). `WIN_SCORE` (`10_000.0`) is orders of magnitude larger than the maximum possible heuristic score (~`10 * 81 + 8 * 10 + ... < 1,000`), ensuring search never prefers delaying a win to hoard walls. Inside `MediumPlayer` and `HardPlayer`, remaining search `depth` is added to prefer faster wins and slower losses.
 
 ---
 
@@ -62,4 +62,4 @@ In [`test_changing_weights_changes_preferred_move`](../tests/test_ai_evaluator.p
 
 With `path_diff = 10.0, wall_diff = 1.0`, blocking scores `+19.0` vs advancing `+10.0` (AI blocks). With `path_diff = 2.0, wall_diff = 5.0`, advancing scores `+2.0` vs blocking `-1.0` (AI conserves its wall and advances).
 
-For full self-play weight tuning runs and a board-diagram walkthrough showing how changing a single weight flips `AlphaBetaPlayer`'s decision, see [`docs/WEIGHT_TUNING.md`](WEIGHT_TUNING.md).
+For full self-play weight tuning runs and a board-diagram walkthrough showing how changing a single weight flips `HardPlayer`'s decision, see [`docs/WEIGHT_TUNING.md`](WEIGHT_TUNING.md).

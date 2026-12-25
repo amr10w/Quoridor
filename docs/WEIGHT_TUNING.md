@@ -12,7 +12,7 @@ This document records the self-play weight tuning experiments and a concrete pos
 ## 1. Small Self-Play Tuning Matches
 
 ### Experimental Setup
-- **Search agent:** `AlphaBetaPlayer(time_limit=None, max_depth=2, use_tt=True)`
+- **Search agent:** `HardPlayer(time_limit=None, max_depth=2, use_tt=True)`
 - **Openings:** 8 deterministic openings generated via 4 seeded random pawn plies (`--openings 8 --opening-plies 4 --seed 42`), keeping all 10 walls per player available.
 - **Side alternation:** Each opening is played twice (`16` games per pairing), alternating which preset plays as Player 0 (`p0`) and Player 1 (`p1`) so opening/first-player bias cancels out.
 - **Baseline:** `v1_default` (`DEFAULT_WEIGHTS` in [`ai/evaluator.py`](../ai/evaluator.py)).
@@ -92,7 +92,7 @@ Before moving, `P0` has shortest path `5` and `P1` has shortest path `2` (`path_
 
 ### How Changing a Single Weight (`wall_diff`) Flips the AI's Move
 
-Keeping `path_diff = 10.0`, `mobility = 0.5`, and `post_jump_distance = 1.2` fixed, and varying **only** `wall_diff` (`w2`) in `AlphaBetaPlayer(time_limit=None, max_depth=3)` (verified in [`test_changing_single_weight_changes_ai_chosen_move`](../tests/test_ai_evaluator.py)):
+Keeping `path_diff = 10.0`, `mobility = 0.5`, and `post_jump_distance = 1.2` fixed, and varying **only** `wall_diff` (`w2`) in `HardPlayer(time_limit=None, max_depth=3)` (verified in [`test_changing_single_weight_changes_ai_chosen_move`](../tests/test_ai_evaluator.py)):
 
 | Configuration | `wall_diff` ($w_2$) | 3-ply score for `("W", 6, 4, "H")` | 3-ply score for `("M", 4, 0)` | AI Chosen Move |
 |---|---:|---:|---:|---|

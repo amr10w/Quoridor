@@ -5,11 +5,9 @@ import time
 import pytest
 
 from ai import Evaluator, available_players, create_player
-from ai.alphabeta_player import AlphaBetaPlayer
-from ai.evaluator import WIN_SCORE
-from ai.greedy_player import GreedyPlayer
-from ai.minimax_player import MinimaxPlayer
-from ai.search_helpers import (
+from ai.algorithms.alphabeta import AlphaBetaSearch
+from ai.algorithms.minimax import minimax_value
+from ai.algorithms.search_helpers import (
     candidate_wall_moves,
     distance_to_goal_map,
     ordered_moves,
@@ -18,13 +16,17 @@ from ai.search_helpers import (
     wall_cuts_edges,
     wall_is_legal_fast,
 )
-from ai.transposition import (
+from ai.algorithms.transposition import (
     EXACT,
     LOWERBOUND,
     UPPERBOUND,
     TranspositionTable,
     ZobristHasher,
 )
+from ai.evaluator import WIN_SCORE
+from ai.players.easy import EasyPlayer
+from ai.players.hard import HardPlayer
+from ai.players.medium import MediumPlayer
 from game import GameState, move_pawn, place_wall, shortest_path_len
 from game.constants import BOARD_SIZE, GOAL_ROWS, WALL_GRID
 
@@ -39,12 +41,33 @@ def test_all_ai_players_are_registered():
 
 
 def test_create_player_returns_working_instances():
-    assert isinstance(create_player("easy"), GreedyPlayer)
-    assert isinstance(create_player("greedy"), GreedyPlayer)
-    assert isinstance(create_player("medium", depth=2), MinimaxPlayer)
-    assert isinstance(create_player("minimax", depth=3), MinimaxPlayer)
-    assert isinstance(create_player("hard", time_limit=1.0), AlphaBetaPlayer)
-    assert isinstance(create_player("alphabeta", use_pruning=False), AlphaBetaPlayer)
+    easy = create_player("easy")
+    assert isinstance(easy, EasyPlayer) and easy.strategy == "greedy" and easy.name == "Easy"
+    easy_random = create_player("easy", strategy="random", seed=1)
+    assert isinstance(easy_random, EasyPlayer) and easy_random.strategy == "random"
+    greedy = create_player("greedy", seed=1)
+    assert isinstance(greedy, EasyPlayer) and greedy.strategy == "greedy"
+    rnd = create_player("random", seed=1)
+    assert isinstance(rnd, EasyPlayer) and rnd.strategy == "random"
+    med = create_player("medium", depth=2)
+    assert isinstance(med, MediumPlayer) and med.name == "Medium"
+    assert isinstance(create_player("minimax", depth=3), MediumPlayer)
+    hard = create_player("hard", time_limit=1.0)
+    assert isinstance(hard, HardPlayer) and hard.name == "Hard"
+    assert isinstance(create_player("alphabeta", use_pruning=False), HardPlayer)
+
+
+def test_easy_player_rejects_invalid_strategy():
+    with pytest.raises(ValueError, match="strategy"):
+        EasyPlayer(strategy="invalid")
+    with pytest.raises(ValueError, match="strategy"):
+        create_player("easy", strategy="invalid")
+
+
+def test_easy_random_rejects_terminal_state():
+    term = GameState(pawns=((0, 4), (5, 4)), turn=1)
+    with pytest.raises(ValueError, match="terminal"):
+        create_player("random", seed=1).choose_move(term)
 
 
 # ---------------------------------------------------------------------------
@@ -119,7 +142,7 @@ def test_ordered_moves_puts_shortest_path_pawn_moves_first_and_promotes_tt_move(
 # Greedy (Easy)
 # ---------------------------------------------------------------------------
 def test_greedy_advances_along_shortest_path_and_takes_jump():
-    g = GreedyPlayer(seed=42)
+    g = EasyPlayer(strategy="greedy", seed=42)
     s = GameState()
     assert g.choose_move(s) == move_pawn(7, 4)
 
@@ -134,11 +157,14 @@ def test_greedy_advances_along_shortest_path_and_takes_jump():
 
 def test_greedy_is_reproducible_and_rejects_terminal():
     s = GameState()
-    assert GreedyPlayer(seed=7).choose_move(s) == GreedyPlayer(seed=7).choose_move(s)
+    assert (
+        EasyPlayer(strategy="greedy", seed=7).choose_move(s)
+        == EasyPlayer(strategy="greedy", seed=7).choose_move(s)
+    )
 
     term = GameState(pawns=((0, 4), (5, 4)), turn=1)
     with pytest.raises(ValueError, match="terminal"):
-        GreedyPlayer().choose_move(term)
+        EasyPlayer(strategy="greedy").choose_move(term)
 
 
 # ---------------------------------------------------------------------------
@@ -146,11 +172,11 @@ def test_greedy_is_reproducible_and_rejects_terminal():
 # ---------------------------------------------------------------------------
 def test_minimax_validation_and_nodes_increase_with_depth():
     with pytest.raises(ValueError, match="depth"):
-        MinimaxPlayer(depth=0)
+        MediumPlayer(depth=0)
 
     s = GameState(pawns=((4, 4), (2, 4)), walls_left=(0, 0), turn=0)
-    m1 = MinimaxPlayer(depth=1, seed=0)
-    m2 = MinimaxPlayer(depth=2, seed=0)
+    m1 = MediumPlayer(depth=1, seed=0)
+    m2 = MediumPlayer(depth=2, seed=0)
     move1 = m1.choose_move(s)
     move2 = m2.choose_move(s)
     assert s.is_legal(move1) and s.is_legal(move2)
@@ -159,7 +185,7 @@ def test_minimax_validation_and_nodes_increase_with_depth():
 
 def test_minimax_finds_immediate_win():
     s = GameState(pawns=((1, 4), (5, 4)), walls_left=(0, 0), turn=0)
-    m = MinimaxPlayer(depth=3, seed=0)
+    m = MediumPlayer(depth=3, seed=0)
     assert m.choose_move(s) == move_pawn(0, 4)
 
 
@@ -168,9 +194,9 @@ def test_minimax_finds_immediate_win():
 # ---------------------------------------------------------------------------
 def test_alphabeta_validation():
     with pytest.raises(ValueError, match="time_limit"):
-        AlphaBetaPlayer(time_limit=0)
+        HardPlayer(time_limit=0)
     with pytest.raises(ValueError, match="max_depth"):
-        AlphaBetaPlayer(max_depth=0)
+        HardPlayer(max_depth=0)
 
 
 def test_alphabeta_matches_minimax_and_prunes_nodes():
@@ -178,34 +204,38 @@ def test_alphabeta_matches_minimax_and_prunes_nodes():
     ev = Evaluator()
     root_moves = ordered_moves(s)
 
-    plain = AlphaBetaPlayer(time_limit=None, max_depth=3, evaluator=ev, use_pruning=False)
-    pruned = AlphaBetaPlayer(time_limit=None, max_depth=3, evaluator=ev, use_pruning=True)
+    plain_search = AlphaBetaSearch(ev, time_limit=None, max_depth=3, use_pruning=False)
+    pruned_search = AlphaBetaSearch(ev, time_limit=None, max_depth=3, use_pruning=True)
 
-    move_plain, score_plain = plain._search_root(s, list(root_moves), 3, 0)
-    nodes_plain = plain.nodes_searched
-    move_pruned, score_pruned = pruned._search_root(s, list(root_moves), 3, 0)
-    nodes_pruned = pruned.nodes_searched
+    move_plain, score_plain = plain_search.search_root(s, list(root_moves), 3, 0)
+    nodes_plain = plain_search.nodes_searched
+    move_pruned, score_pruned = pruned_search.search_root(s, list(root_moves), 3, 0)
+    nodes_pruned = pruned_search.nodes_searched
 
     assert s.is_legal(move_plain) and s.is_legal(move_pruned)
     assert nodes_pruned < nodes_plain
     assert score_pruned == pytest.approx(score_plain)
 
-    # Also matches MinimaxPlayer at depth 2 with no walls (pure pawn tree).
+    # Also matches MediumPlayer / minimax_value at depth 2 with no walls (pure pawn tree).
     pawn_pos = GameState(pawns=((5, 4), (3, 4)), walls_left=(0, 0), turn=0)
-    mm = MinimaxPlayer(depth=2, evaluator=ev)
+    mm = MediumPlayer(depth=2, evaluator=ev)
     mm_move = mm.choose_move(pawn_pos)
-    ab = AlphaBetaPlayer(time_limit=None, max_depth=2, evaluator=ev, use_pruning=True)
+    ab = HardPlayer(time_limit=None, max_depth=2, evaluator=ev, use_pruning=True)
     ab_move = ab.choose_move(pawn_pos)
     assert pawn_pos.is_legal(mm_move) and pawn_pos.is_legal(ab_move)
-    _, ab_score = ab._search_root(pawn_pos, ordered_moves(pawn_pos), 2, 0)
+    ab_search = AlphaBetaSearch(ev, time_limit=None, max_depth=2, use_pruning=True)
+    _, ab_score = ab_search.search_root(pawn_pos, ordered_moves(pawn_pos), 2, 0)
     assert ab_score == pytest.approx(
-        max(mm._minimax(pawn_pos.apply(mv), 1, False, 0) for mv in ordered_moves(pawn_pos))
+        max(
+            minimax_value(pawn_pos.apply(mv), 1, False, 0, ev)
+            for mv in ordered_moves(pawn_pos)
+        )
     )
 
 
 def test_alphabeta_respects_deadline_and_keeps_completed_depth():
     s = GameState()
-    ai = AlphaBetaPlayer(time_limit=0.25)
+    ai = HardPlayer(time_limit=0.25)
     t0 = time.perf_counter()
     move = ai.choose_move(s)
     elapsed = time.perf_counter() - t0
@@ -218,7 +248,7 @@ def test_alphabeta_respects_deadline_and_keeps_completed_depth():
 
 def test_alphabeta_tiny_deadline_still_returns_legal_move():
     s = GameState()
-    ai = AlphaBetaPlayer(time_limit=0.005)
+    ai = HardPlayer(time_limit=0.005)
     move = ai.choose_move(s)
     assert s.is_legal(move)
 
@@ -226,12 +256,12 @@ def test_alphabeta_tiny_deadline_still_returns_legal_move():
 def test_alphabeta_wins_immediately_and_blocks_opponent_win():
     # Immediate win in 1.
     win_now = GameState(pawns=((1, 4), (6, 4)), walls_left=(2, 2), turn=0)
-    ai = AlphaBetaPlayer(time_limit=0.5)
+    ai = HardPlayer(time_limit=0.5)
     assert ai.choose_move(win_now) == move_pawn(0, 4)
 
     # Opponent (p1 at (7,4)) is 1 step from winning row 8; p0 has walls to block.
     must_block = GameState(pawns=((5, 4), (7, 4)), walls_left=(2, 0), turn=0)
-    ai_def = AlphaBetaPlayer(time_limit=None, max_depth=2, use_pruning=True)
+    ai_def = HardPlayer(time_limit=None, max_depth=2, use_pruning=True)
     chosen = ai_def.choose_move(must_block)
     assert must_block.is_legal(chosen)
     # After chosen, p1 should NOT be able to reach row 8 immediately.
@@ -241,7 +271,7 @@ def test_alphabeta_wins_immediately_and_blocks_opponent_win():
 
 def test_alphabeta_legal_on_many_random_positions():
     rng = random.Random(123)
-    ai = AlphaBetaPlayer(time_limit=0.05)
+    ai = HardPlayer(time_limit=0.05)
     checked = 0
     for _ in range(10):
         s = GameState()
@@ -323,8 +353,8 @@ def test_alphabeta_with_tt_matches_plain_and_reduces_or_matches_nodes():
     s = GameState(pawns=((5, 4), (3, 4)), walls_left=(1, 1), turn=0)
     ev = Evaluator()
 
-    plain = AlphaBetaPlayer(time_limit=None, max_depth=3, evaluator=ev, use_pruning=True, use_tt=False)
-    with_tt = AlphaBetaPlayer(
+    plain = HardPlayer(time_limit=None, max_depth=3, evaluator=ev, use_pruning=True, use_tt=False)
+    with_tt = HardPlayer(
         time_limit=None,
         max_depth=3,
         evaluator=ev,
@@ -344,8 +374,18 @@ def test_alphabeta_with_tt_matches_plain_and_reduces_or_matches_nodes():
 
     # Verify the scores agree.
     root_moves = ordered_moves(s)
-    _, score_plain = plain._search_root(s, list(root_moves), 3, 0)
+    plain_search = AlphaBetaSearch(ev, time_limit=None, max_depth=3, use_pruning=True, use_tt=False)
+    _, score_plain = plain_search.search_root(s, list(root_moves), 3, 0)
     with_tt.tt.clear()
-    _, score_tt = with_tt._search_root(s, list(root_moves), 3, with_tt.hasher.hash_state(s))
+    tt_search = AlphaBetaSearch(
+        ev,
+        time_limit=None,
+        max_depth=3,
+        use_pruning=True,
+        use_tt=True,
+        hasher=with_tt.hasher,
+        tt=with_tt.tt,
+    )
+    _, score_tt = tt_search.search_root(s, list(root_moves), 3, with_tt.hasher.hash_state(s))
     assert score_tt == pytest.approx(score_plain)
     assert abs(score_tt) < WIN_SCORE + 100
